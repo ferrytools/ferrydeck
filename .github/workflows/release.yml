@@ -77,6 +77,9 @@ jobs:
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Makes the DMG bundler skip the Finder/AppleScript layout step,
+          # which times out on the headless self-hosted Mac.
+          CI: "true"
         with:
           # Empty on pull requests: build only, no release.
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
