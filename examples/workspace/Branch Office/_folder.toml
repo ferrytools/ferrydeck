@@ -1,0 +1,3 @@
+[credential]
+source = "prompt"
+username = "BRANCH\\operator"

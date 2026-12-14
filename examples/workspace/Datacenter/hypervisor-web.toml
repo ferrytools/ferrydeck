@@ -1,0 +1,8 @@
+id = "0d6f3b52-91f4-4c55-a2d3-5f0a7c0f2e41"
+name = "Hypervisor console"
+protocol = "web"
+url = "https://hv01.example.com"
+
+[credential]
+source = "keepassxc"
+entry = "Infrastructure/Hypervisor"
