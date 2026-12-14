@@ -40,7 +40,8 @@ export default function App() {
       const s = await invoke<ImportSummary>("import_rdcman", { rdgPath, workspacePath });
       await load(workspacePath);
       const parts = [`Imported ${s.connections} connections.`];
-      if (s.passwords_skipped > 0) parts.push(`${s.passwords_skipped} stored passwords were not imported.`);
+      if (s.passwords_imported > 0) parts.push(`${s.passwords_imported} passwords moved to the OS keychain.`);
+      if (s.passwords_failed > 0) parts.push(`${s.passwords_failed} passwords could not be imported; FerryDeck will ask for them.`);
       parts.push(...s.warnings);
       setMessage(parts.join(" "));
     } catch (e) {

@@ -96,6 +96,9 @@ pub struct WebSettings {
     pub url: String,
 }
 
+/// Service name under which FerryDeck stores entries in the OS keychain.
+pub const KEYCHAIN_SERVICE: &str = "FerryDeck";
+
 /// Where the secret for a connection comes from.
 ///
 /// Usernames are not secret and may be stored; passwords never are.
@@ -121,7 +124,12 @@ pub enum Credential {
     },
     /// An entry in the OS keychain (Windows Credential Manager, macOS
     /// Keychain, Secret Service), stored per user and never shared.
-    Keychain { entry: String },
+    /// `entry` is the account name under the service [`KEYCHAIN_SERVICE`].
+    Keychain {
+        entry: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        username: Option<String>,
+    },
     /// An item in a Bitwarden or Vaultwarden vault.
     Bitwarden { item: String },
     /// An entry in a KeePassXC database.
@@ -213,13 +221,15 @@ mod tests {
         let parent = FolderSettings {
             credential: Credential::Keychain {
                 entry: "team-admin".into(),
+                username: None,
             },
         };
         let own = Credential::Inherit;
         assert_eq!(
             resolve_credential(&own, [&child, &parent]),
             &Credential::Keychain {
-                entry: "team-admin".into()
+                entry: "team-admin".into(),
+                username: None,
             }
         );
         // Nothing defined anywhere: ask the user.

@@ -6,7 +6,7 @@ export type Credential =
   | { source: "prompt"; username?: string }
   | { source: "current-user" }
   | { source: "ssh-agent"; username?: string }
-  | { source: "keychain"; entry: string }
+  | { source: "keychain"; entry: string; username?: string }
   | { source: "bitwarden"; item: string }
   | { source: "keepassxc"; entry: string };
 
@@ -38,6 +38,7 @@ export interface Folder {
 
 export interface ImportSummary {
   connections: number;
-  passwords_skipped: number;
+  passwords_imported: number;
+  passwords_failed: number;
   warnings: string[];
 }

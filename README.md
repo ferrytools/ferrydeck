@@ -25,7 +25,7 @@ Available now:
 - Workspaces as plain folders: one TOML file per connection, subfolders as groups.
 - Credential *references* instead of stored passwords: ask on connect, current OS login, SSH agent, OS keychain, Bitwarden/Vaultwarden, KeePassXC.
 - Folder-level settings that are inherited by everything below (like RDCMan groups).
-- Import from Microsoft RDCMan (`.rdg`). Stored passwords are counted and dropped, never written to the workspace.
+- Import from Microsoft RDCMan (`.rdg`), including stored passwords: on Windows they are decrypted and moved into the OS keychain (Windows Credential Manager); the workspace files only reference the keychain entry.
 - Desktop shell with tree, search and connection details.
 
 Planned for 0.1 and later: see [roadmap](#roadmap).

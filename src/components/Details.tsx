@@ -13,7 +13,7 @@ function describeCredential(c?: Credential): string {
     case "ssh-agent":
       return "SSH agent";
     case "keychain":
-      return `OS keychain: ${(c as { entry: string }).entry}`;
+      return `OS keychain${c && "username" in c && c.username ? ` (${c.username})` : ""}`;
     case "bitwarden":
       return `Bitwarden: ${(c as { item: string }).item}`;
     case "keepassxc":

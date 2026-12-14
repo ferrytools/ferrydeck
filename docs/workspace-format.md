@@ -53,4 +53,14 @@ Because workspace files contain only host names and references, they can be comm
 
 ## Importing from RDCMan
 
-`.rdg` groups become folders and servers become RDP connections. Display names, ports, comments, usernames and domains are kept. Stored passwords are counted and dropped. Smart groups are skipped with a warning.
+`.rdg` groups become folders and servers become RDP connections. Display names, ports, comments, usernames and domains are kept. Smart groups are skipped with a warning.
+
+Stored passwords are imported into the **OS keychain of the person running the import**, never into the workspace files:
+
+1. RDCMan protects passwords with Windows DPAPI, bound to the Windows user who saved them. FerryDeck decrypts them on Windows as that same user.
+2. Each password is stored in the Windows Credential Manager under the service `FerryDeck`, with an entry name such as `rdcman-<uuid>`.
+3. The connection or folder gets `[credential] source = "keychain"` with that entry name and the username.
+
+If a password cannot be decrypted (not on Windows, another user's file, or RDCMan certificate encryption), the credential falls back to `prompt` with the username kept, and the import reports a warning.
+
+Colleagues who open a shared workspace do not get these passwords: the keychain is personal. They are asked on connect, or the team switches the folder to a shared source such as Bitwarden.

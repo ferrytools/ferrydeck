@@ -1,14 +1,18 @@
 //! Import from Microsoft Remote Desktop Connection Manager (`.rdg` files).
 //!
 //! Groups become folders, servers become RDP connections. Usernames and
-//! domains are kept; passwords are dropped (they are DPAPI-encrypted for the
-//! original user anyway and must not end up in a shareable workspace).
+//! domains are kept. Stored passwords are returned separately in
+//! [`ImportReport::secrets`] (still DPAPI-protected) and referenced from the
+//! tree as OS keychain entries, so they never end up in shareable workspace
+//! files.
 
 use std::path::{Path, PathBuf};
 
 use roxmltree::{Document, Node};
 
-use super::ImportReport;
+use uuid::Uuid;
+
+use super::{ImportReport, ImportedSecret, Protection};
 use crate::model::{Connection, Credential, Endpoint, FolderSettings, RdpSettings};
 use crate::workspace::{Entry, Folder, slug};
 use crate::{Error, Result};
@@ -32,7 +36,7 @@ pub fn import_str(xml: &str, target: &Path) -> Result<ImportReport> {
     report.folder = read_group(
         file,
         target.to_path_buf(),
-        &mut report.passwords_skipped,
+        &mut report.secrets,
         &mut report.warnings,
     );
     Ok(report)
@@ -41,7 +45,7 @@ pub fn import_str(xml: &str, target: &Path) -> Result<ImportReport> {
 fn read_group(
     node: Node,
     path: PathBuf,
-    passwords: &mut usize,
+    secrets: &mut Vec<ImportedSecret>,
     warnings: &mut Vec<String>,
 ) -> Folder {
     let name = property(node, "name").unwrap_or_else(|| "Imported".into());
@@ -49,7 +53,7 @@ fn read_group(
         name,
         path,
         settings: FolderSettings {
-            credential: read_credentials(node, passwords),
+            credential: read_credentials(node, secrets),
         },
         ..Folder::default()
     };
@@ -61,9 +65,9 @@ fn read_group(
                 let child_path = folder.path.join(slug(&child_name));
                 folder
                     .folders
-                    .push(read_group(item, child_path, passwords, warnings));
+                    .push(read_group(item, child_path, secrets, warnings));
             }
-            "server" => match read_server(item, passwords) {
+            "server" => match read_server(item, secrets) {
                 Some(connection) => {
                     let file = folder
                         .path
@@ -85,7 +89,7 @@ fn read_group(
     folder
 }
 
-fn read_server(node: Node, passwords: &mut usize) -> Option<Connection> {
+fn read_server(node: Node, secrets: &mut Vec<ImportedSecret>) -> Option<Connection> {
     let host = property(node, "name").filter(|h| !h.is_empty())?;
     let name = property(node, "displayName")
         .filter(|n| !n.is_empty())
@@ -97,21 +101,18 @@ fn read_server(node: Node, passwords: &mut usize) -> Option<Connection> {
     let comment = property(node, "comment").unwrap_or_default();
 
     let mut connection = Connection::new(name, Endpoint::Rdp(RdpSettings { host, port }));
-    connection.credential = read_credentials(node, passwords);
+    connection.credential = read_credentials(node, secrets);
     connection.notes = comment;
     Some(connection)
 }
 
 /// Map `<logonCredentials>` to a [`Credential`] reference.
-fn read_credentials(node: Node, passwords: &mut usize) -> Credential {
+fn read_credentials(node: Node, secrets: &mut Vec<ImportedSecret>) -> Credential {
     let Some(creds) = child(node, "logonCredentials") else {
         return Credential::Inherit;
     };
     if creds.attribute("inherit").unwrap_or("FromParent") == "FromParent" {
         return Credential::Inherit;
-    }
-    if text_of(creds, "password").is_some_and(|p| !p.is_empty()) {
-        *passwords += 1;
     }
     if text_of(creds, "profileName").as_deref() == Some("Windows credentials") {
         return Credential::CurrentUser;
@@ -122,7 +123,19 @@ fn read_credentials(node: Node, passwords: &mut usize) -> Credential {
         (Some(d), Some(u)) if !u.contains('\\') && !u.contains('@') => Some(format!("{d}\\{u}")),
         (_, u) => u,
     };
-    Credential::Prompt { username }
+    match text_of(creds, "password").filter(|p| !p.is_empty()) {
+        Some(protected) => {
+            let entry = format!("rdcman-{}", Uuid::new_v4());
+            secrets.push(ImportedSecret {
+                entry: entry.clone(),
+                username: username.clone(),
+                protection: Protection::WindowsDpapi,
+                protected,
+            });
+            Credential::Keychain { entry, username }
+        }
+        None => Credential::Prompt { username },
+    }
 }
 
 fn unique_stem(folder: &Folder, connection: &Connection) -> String {
@@ -166,12 +179,21 @@ mod tests {
         let root = &report.folder;
         assert_eq!(root.name, "Example Lab");
         assert_eq!(root.path, Path::new("Imported"));
+        // The folder's stored password becomes a keychain reference ...
+        assert_eq!(report.secrets.len(), 1);
+        let secret = &report.secrets[0];
+        assert_eq!(secret.username.as_deref(), Some("EXAMPLE\\admin"));
+        assert_eq!(secret.protection, Protection::WindowsDpapi);
+        assert!(secret.protected.starts_with("AQAAANCMnd8BFdERjHoAwE"));
         assert_eq!(
             root.settings.credential,
-            Credential::Prompt {
+            Credential::Keychain {
+                entry: secret.entry.clone(),
                 username: Some("EXAMPLE\\admin".into())
             }
         );
+        // ... and is not printed by Debug.
+        assert!(!format!("{secret:?}").contains("AQAAANCMnd8"));
         assert_eq!(root.connection_count(), 4);
 
         let dc = &root.folders[0];
@@ -209,10 +231,6 @@ mod tests {
         assert_eq!(dc.folders[0].name, "Backup");
         assert_eq!(dc.folders[0].connections.len(), 1);
 
-        assert_eq!(
-            report.passwords_skipped, 1,
-            "the encrypted password must be counted, not imported"
-        );
         assert_eq!(report.warnings.len(), 1, "smart group warning");
     }
 
