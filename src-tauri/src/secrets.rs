@@ -30,10 +30,8 @@ fn unprotect(secret: &ImportedSecret) -> Result<String, String> {
 
 /// RDCMan protects the UTF-16LE bytes of the password.
 fn decode_utf16le(bytes: &[u8]) -> String {
-    let units: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
-        .collect();
+    let (pairs, _) = bytes.as_chunks::<2>();
+    let units: Vec<u16> = pairs.iter().map(|c| u16::from_le_bytes(*c)).collect();
     String::from_utf16_lossy(&units)
         .trim_end_matches('\0')
         .to_owned()
