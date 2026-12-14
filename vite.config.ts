@@ -7,6 +7,8 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react()],
+  // xterm.js alone is close to 500 kB; the app is loaded from disk, not the network.
+  build: { chunkSizeWarningLimit: 1500 },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

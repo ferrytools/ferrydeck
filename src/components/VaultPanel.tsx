@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-
-export type VaultStatus = "none" | "locked" | "unlocked";
+import { api } from "../api";
+import type { VaultStatus } from "../types";
 
 interface Props {
   workspacePath: string;
@@ -15,9 +14,9 @@ export function VaultPanel({ workspacePath, status, onChange }: Props) {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string>();
 
-  async function run(command: string, args: Record<string, unknown>) {
+  async function run(action: () => Promise<void>) {
     try {
-      await invoke(command, args);
+      await action();
       setPassword("");
       setConfirm("");
       setError(undefined);
@@ -30,8 +29,8 @@ export function VaultPanel({ workspacePath, status, onChange }: Props) {
   if (status === "unlocked") {
     return (
       <div className="vault">
-        <span>Passwords unlocked</span>
-        <button onClick={() => run("lock_vault", {})}>Lock</button>
+        <span>🔓 Passwords unlocked</span>
+        <button onClick={() => run(api.lockVault)}>Lock</button>
       </div>
     );
   }
@@ -46,7 +45,7 @@ export function VaultPanel({ workspacePath, status, onChange }: Props) {
           setError("Passwords do not match.");
           return;
         }
-        run(creating ? "create_vault" : "unlock_vault", { workspacePath, masterPassword: password });
+        run(() => (creating ? api.createVault : api.unlockVault)(workspacePath, password));
       }}
     >
       <label>{creating ? "Set a master password to store passwords in this workspace" : "Master password"}</label>

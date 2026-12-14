@@ -24,16 +24,36 @@ FerryDeck is a desktop application built with [Tauri 2](https://tauri.app/): a R
 1. **No plaintext secrets in shared data.** The model has no field that can hold a plaintext password or private key. A password is either encrypted with the workspace key (`vault` module) or referenced from an external source. This is enforced by the types, not by convention.
 2. **Plain files first.** A workspace is a folder of TOML files, one per connection. It works with Git, network shares and file sync without any server. Small files mean small diffs and few merge conflicts.
 3. **Thin UI layer.** Logic lives in `ferrydeck-core` so it can be tested without a GUI and reused by a future CLI or sync server.
-4. **Reuse proven components.** RDP via [IronRDP](https://github.com/Devolutions/IronRDP) (MIT/Apache-2.0), SSH via [russh](https://github.com/Eugeny/russh), terminal via [xterm.js](https://xtermjs.org/), secrets via existing password managers rather than a home-grown vault.
+4. **Reuse proven components.** RDP through the platform's own client, SSH through the system's OpenSSH, terminal via [xterm.js](https://xtermjs.org/), well-reviewed crypto crates (RustCrypto) instead of home-grown primitives.
+5. **Passwords stay in Rust.** The UI never receives a stored password. The backend decrypts it right before it is handed to the RDP client, typed into the SSH session or put on the clipboard, and wipes it from memory afterwards (`zeroize`).
 
-## Planned components
+## Sessions
+
+| Protocol | How it runs | How the password gets there |
+| --- | --- | --- |
+| SSH | System `ssh` in a pseudo-terminal (`portable-pty`), streamed to an xterm.js tab over a Tauri channel. `StrictHostKeyChecking=accept-new`; the host is passed after `--` so it cannot inject options. | Typed in when OpenSSH shows its password prompt. Keys and the SSH agent work unchanged. |
+| RDP, Windows | `mstsc` with a temporary `.rdp` file | A `TERMSRV/<host>` entry in Windows Credential Manager, removed again after 30 seconds |
+| RDP, macOS | `.rdp` file opened with Microsoft *Windows App* | Clipboard, cleared after 30 seconds (Windows App has no other way to receive it) |
+| RDP, Linux | FreeRDP 3 (`xfreerdp3`/`sdl-freerdp3`), FreeRDP 2 as fallback | Whole command line on stdin (`/args-from:stdin`), so it never appears in the process list |
+| Web | A separate FerryDeck window (system webview) or the default browser; only `http(s)` URLs | Copy buttons for username and password |
+
+### Decision: native RDP clients first, embedded RDP later
+
+The 0.1 release uses each platform's RDP client instead of embedding IronRDP. Native clients already support everything admins rely on (NLA/CredSSP with Kerberos, smart cards, multi-monitor, RD Gateway, audio, drive redirection) and are maintained by Microsoft and the FreeRDP project. Embedding IronRDP into a tab is planned for 0.3, once its feature set covers those cases.
+
+### Decision: system OpenSSH instead of an embedded SSH library
+
+Using the installed `ssh` gives users their existing `~/.ssh/config`, keys, agent, `known_hosts`, jump hosts and hardware keys for free. FerryDeck only adds the terminal tab and password auto-fill.
+
+## Components
 
 | Component | Purpose | Milestone |
 | --- | --- | --- |
-| RDP session | IronRDP client rendering into a canvas in a tab; external `mstsc`/FreeRDP as fallback | 0.1 |
-| SSH session | russh connection, xterm.js terminal in a tab | 0.1 |
-| Web tab | Embedded webview for admin consoles | 0.1 |
-| Secret providers | OS keychain (0.1), Bitwarden/Vaultwarden CLI and KeePassXC (0.2) | 0.1 / 0.2 |
+| RDP session | Native client (`mstsc`, Windows App, FreeRDP) | done |
+| SSH session | System OpenSSH in a PTY, xterm.js terminal in a tab | done |
+| Web console | Separate FerryDeck window or default browser | done |
+| Embedded RDP / web tabs | IronRDP rendering into a tab; web consoles as tabs | 0.3 |
+| Secret providers | OS keychain (done), Bitwarden/Vaultwarden CLI and KeePassXC (0.2) | done / 0.2 |
 | Workspace vault | Passwords encrypted in the workspace, unlocked by a master password | done |
 | Per-colleague keys | Additional unlock of the workspace key with colleagues' public keys ([age](https://age-encryption.org/)), revocable per person | 0.2 |
 | Sync server | Optional, self-hosted, end-to-end encrypted; users, groups, folder permissions, OIDC, audit log | 1.0 |

@@ -24,6 +24,10 @@ pub enum Error {
     },
     #[error("{path}: {message}")]
     Parse { path: PathBuf, message: String },
+    #[error("invalid path: {0}")]
+    InvalidPath(PathBuf),
+    #[error("already exists: {0}")]
+    AlreadyExists(PathBuf),
     #[error("vault: {0}")]
     Vault(String),
     #[error("import failed: {0}")]
