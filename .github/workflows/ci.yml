@@ -10,12 +10,23 @@ permissions:
 
 jobs:
   rust:
-    name: Rust (${{ matrix.os }})
+    name: Rust (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - name: Linux
+            runner: ubuntu-24.04
+          - name: Windows
+            runner: windows-latest
+          # Our own Mac (self-hosted, label from the FERRYDECK_MACOS_RUNNER
+          # variable, default "ferrydesk-mac"). Self-hosted runners must never
+          # run code from forks: pull requests from forks fall back to a
+          # GitHub-hosted Mac, see the runs-on expression below.
+          - name: macOS
+            runner: self-hosted-mac
+    # Fork PRs never reach the self-hosted Mac (see SECURITY note in CONTRIBUTING.md).
+    runs-on: ${{ matrix.runner != 'self-hosted-mac' && matrix.runner || ((github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.FERRYDECK_MACOS_RUNNER || 'ferrydesk-mac')) || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Linux dependencies
