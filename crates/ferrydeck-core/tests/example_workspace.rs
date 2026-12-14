@@ -10,10 +10,20 @@ fn example_workspace_loads() {
     let tree = workspace::load(&root).unwrap();
     assert_eq!(tree.connection_count(), 4);
 
-    let dc = tree.folders.iter().find(|f| f.name == "Datacenter").unwrap();
-    let dc01 = dc.connections.iter().find(|e| e.connection.name == "DC 01").unwrap();
+    let dc = tree
+        .folders
+        .iter()
+        .find(|f| f.name == "Datacenter")
+        .unwrap();
+    let dc01 = dc
+        .connections
+        .iter()
+        .find(|e| e.connection.name == "DC 01")
+        .unwrap();
     assert_eq!(
         resolve_credential(&dc01.connection.credential, [&dc.settings, &tree.settings]),
-        &Credential::Bitwarden { item: "Domain admin".into() }
+        &Credential::Bitwarden {
+            item: "Domain admin".into()
+        }
     );
 }
