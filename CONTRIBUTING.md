@@ -33,3 +33,7 @@ CI runs the same checks.
 ## License
 
 By contributing you agree that your contributions are licensed under the [Apache License 2.0](LICENSE).
+
+## CI runners
+
+Linux and Windows jobs run on GitHub-hosted runners. The macOS job runs on a self-hosted Mac of the ferrytools organization for pushes to `main` and for pull requests from branches of this repository. Pull requests from forks run the macOS job on a GitHub-hosted Mac instead, so code from outside never executes on our own hardware. Workflow runs from first-time and outside contributors additionally require approval by a maintainer.
