@@ -8,6 +8,8 @@ function describeCredential(c?: Credential): string {
       return "None";
     case "prompt":
       return c && "username" in c && c.username ? `Ask on connect (${c.username})` : "Ask on connect";
+    case "stored":
+      return c && "username" in c && c.username ? `Stored in workspace (${c.username})` : "Stored in workspace";
     case "current-user":
       return "Current Windows / OS login";
     case "ssh-agent":

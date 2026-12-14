@@ -2,7 +2,7 @@
 
 **An open-source connection manager for RDP, SSH and web consoles, built to be shared with your team.**
 
-FerryDeck keeps all the machines and admin pages you work with in one tree: Windows servers over RDP, Linux boxes over SSH, and web consoles such as firewalls, hypervisors or monitoring. The connection list is a plain folder of small text files, so a team can share it through Git, a network drive or any file sync, while passwords never leave each person's own vault.
+FerryDeck keeps all the machines and admin pages you work with in one tree: Windows servers over RDP, Linux boxes over SSH, and web consoles such as firewalls, hypervisors or monitoring. The connection list is a plain folder of small text files, so a team can share it through Git, a network drive or any file sync. Passwords can be stored in the workspace itself, encrypted with a master password, or come from a password manager.
 
 FerryDeck is part of the **ferrytools** family.
 
@@ -10,7 +10,7 @@ FerryDeck is part of the **ferrytools** family.
 
 ## Why another connection manager?
 
-| | Cross-platform | RDP + SSH + Web | Team sharing with roles | Secrets kept out of shared files | Open source |
+| | Cross-platform | RDP + SSH + Web | Team sharing with roles | Encrypted passwords in shared files | Open source |
 | --- | --- | --- | --- | --- | --- |
 | Microsoft RDCMan | Windows only | RDP only | File on a share | No | No |
 | Devolutions RDM | Yes | Yes | Paid tiers | Yes | No |
@@ -23,9 +23,10 @@ FerryDeck is part of the **ferrytools** family.
 Available now:
 
 - Workspaces as plain folders: one TOML file per connection, subfolders as groups.
-- Credential *references* instead of stored passwords: ask on connect, current OS login, SSH agent, OS keychain, Bitwarden/Vaultwarden, KeePassXC.
+- Passwords stored in the workspace, encrypted with a workspace key that is unlocked by a master password (Argon2id + XChaCha20-Poly1305).
+- Alternatively credential references: ask on connect, current OS login, SSH agent, OS keychain, Bitwarden/Vaultwarden, KeePassXC.
 - Folder-level settings that are inherited by everything below (like RDCMan groups).
-- Import from Microsoft RDCMan (`.rdg`), including stored passwords: on Windows they are decrypted and moved into the OS keychain (Windows Credential Manager); the workspace files only reference the keychain entry.
+- Import from Microsoft RDCMan (`.rdg`), including saved passwords: on Windows they are decrypted and re-encrypted into the workspace vault.
 - Desktop shell with tree, search and connection details.
 
 Planned for 0.1 and later: see [roadmap](#roadmap).
@@ -55,7 +56,12 @@ source = "bitwarden"
 item = "Domain admin"
 ```
 
-Everyone on the team sees the same tree. Each person resolves `Domain admin` in *their own* Bitwarden, keychain or KeePassXC, so access to the secret is still controlled by your password manager. Details: [docs/workspace-format.md](docs/workspace-format.md). An example workspace lives in [examples/workspace](examples/workspace).
+Everyone on the team sees the same tree. Passwords can be shared in two ways:
+
+- **In the workspace** (`source = "stored"`): the password is encrypted with the workspace key and stored in the connection file. Everyone who knows the workspace's master password can use it.
+- **From a password manager** (`bitwarden`, `keepassxc`, `keychain`): each person resolves the reference in their own vault, so access stays controlled there.
+
+Details: [docs/workspace-format.md](docs/workspace-format.md). An example workspace lives in [examples/workspace](examples/workspace).
 
 ## Getting started (development)
 
@@ -88,7 +94,7 @@ More in [docs/architecture.md](docs/architecture.md).
 ## Roadmap
 
 1. **0.1, first usable release:** embedded RDP (via [IronRDP](https://github.com/Devolutions/IronRDP)) and SSH (via [russh](https://github.com/Eugeny/russh) + xterm.js) in tabs, web consoles in tabs, create and edit connections in the UI, OS keychain support.
-2. **0.2, teams:** Bitwarden/Vaultwarden and KeePassXC integration, shared team secrets encrypted to colleagues' public keys ([age](https://age-encryption.org/)), mRemoteNG import.
+2. **0.2, teams:** per-colleague keys for the workspace vault ([age](https://age-encryption.org/)), Bitwarden/Vaultwarden and KeePassXC integration, mRemoteNG import.
 3. **0.3, more protocols:** VNC, SFTP, Telnet and serial, jump hosts.
 4. **1.0, optional sync server:** self-hosted, end-to-end encrypted, users, groups and folder permissions, OIDC sign-in, audit log.
 

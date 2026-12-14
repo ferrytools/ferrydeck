@@ -1,29 +1,22 @@
-//! Moving imported passwords into the OS keychain.
+//! Decrypting passwords found by importers.
 //!
 //! Importers return passwords still in their protected form
-//! ([`ImportedSecret`]). This module decrypts them where the platform allows it
-//! and stores them in the OS keychain under [`KEYCHAIN_SERVICE`], so the
-//! workspace files only ever contain the keychain entry name.
+//! ([`ImportedSecret`]). This module decrypts them where the platform allows
+//! it, so they can be re-encrypted with the workspace key.
 
 use base64::Engine;
 use ferrydeck_core::import::{ImportedSecret, Protection};
-use ferrydeck_core::model::KEYCHAIN_SERVICE;
+use zeroize::Zeroizing;
 
-/// Decrypt `secret` and store it in the OS keychain.
-pub fn store_in_keychain(secret: &ImportedSecret) -> Result<(), String> {
-    let password = unprotect(secret)?;
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &secret.entry).map_err(|e| e.to_string())?;
-    entry.set_password(&password).map_err(|e| e.to_string())
-}
-
-fn unprotect(secret: &ImportedSecret) -> Result<String, String> {
+/// Decrypt an imported password.
+pub fn unprotect(secret: &ImportedSecret) -> Result<Zeroizing<String>, String> {
     match secret.protection {
         Protection::WindowsDpapi => {
             let blob = base64::engine::general_purpose::STANDARD
                 .decode(secret.protected.trim())
                 .map_err(|e| format!("invalid password data: {e}"))?;
-            let bytes = dpapi::unprotect(&blob)?;
-            Ok(decode_utf16le(&bytes))
+            let bytes = Zeroizing::new(dpapi::unprotect(&blob)?);
+            Ok(Zeroizing::new(decode_utf16le(&bytes)))
         }
     }
 }
@@ -154,7 +147,10 @@ mod tests {
             .collect();
         let blob = dpapi::protect(&plain);
         let b64 = base64::engine::general_purpose::STANDARD.encode(blob);
-        assert_eq!(unprotect(&secret(b64)).unwrap(), "not-a-real-password");
+        assert_eq!(
+            unprotect(&secret(b64)).unwrap().as_str(),
+            "not-a-real-password"
+        );
     }
 
     #[test]

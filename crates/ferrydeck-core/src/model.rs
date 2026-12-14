@@ -1,12 +1,16 @@
 //! The connection model.
 //!
-//! A deliberate design rule: **no type in this module can hold a password or a
-//! private key.** Connections only describe *where* to connect and *where the
-//! secret comes from* ([`Credential`]). This keeps workspace files safe to share
-//! through Git, a network drive or any other sync mechanism.
+//! A deliberate design rule: **no type in this module can hold a plaintext
+//! password or private key.** A password is either stored encrypted with the
+//! workspace key ([`Credential::Stored`], see [`crate::vault`]) or referenced
+//! from an external source (keychain, password manager, prompt). This keeps
+//! workspace files safe to share through Git, a network drive or any other
+//! sync mechanism.
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+use crate::vault::EncryptedSecret;
 
 /// A single saved connection (one `.toml` file in a workspace).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -101,7 +105,8 @@ pub const KEYCHAIN_SERVICE: &str = "FerryDeck";
 
 /// Where the secret for a connection comes from.
 ///
-/// Usernames are not secret and may be stored; passwords never are.
+/// Usernames are not secret and are stored in plain text; passwords only
+/// encrypted ([`Credential::Stored`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "source", rename_all = "kebab-case")]
 pub enum Credential {
@@ -114,6 +119,14 @@ pub enum Credential {
     Prompt {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         username: Option<String>,
+    },
+    /// Password stored in the workspace, encrypted with the workspace key
+    /// (unlocked by the master password). Shared with everyone who has the
+    /// workspace and the master password.
+    Stored {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        username: Option<String>,
+        password: EncryptedSecret,
     },
     /// The current OS login (Windows integrated auth, Kerberos).
     CurrentUser,

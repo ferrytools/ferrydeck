@@ -25,7 +25,7 @@ CI runs the same checks.
 ## Guidelines
 
 - **Logic goes into `crates/ferrydeck-core`**, with unit tests. The Tauri layer (`src-tauri`) and the UI (`src`) should stay thin.
-- **Never add a field that stores a secret** in the connection model or workspace files. Secrets come from providers referenced by `Credential`.
+- **Never store a secret in plaintext** in the connection model or workspace files. Use the `vault` module or a provider referenced by `Credential`. Do not roll your own crypto.
 - **No real infrastructure data** in code, tests, fixtures, screenshots or issues: use `example.com`, `example.org` and the documentation IP ranges `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`.
 - Keep pull requests focused; one topic per PR.
 - Code, comments and docs are written in English.

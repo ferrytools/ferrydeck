@@ -262,6 +262,56 @@ mod tests {
     }
 
     #[test]
+    fn resolved_secrets_are_stored_encrypted_in_workspace() {
+        use crate::vault::{self, Vault, tests::TEST_PARAMS};
+
+        let dir = tempfile::tempdir().unwrap();
+        let (v, file) = Vault::create("master", TEST_PARAMS).unwrap();
+        vault::write(dir.path(), &file).unwrap();
+
+        let mut report = import_str(SAMPLE, Path::new("")).unwrap();
+        // Stand-in for DPAPI decryption, which only works on Windows.
+        report.resolve_secrets(|s| {
+            Some(Credential::Stored {
+                username: s.username.clone(),
+                password: v.encrypt("example-only").unwrap(),
+            })
+        });
+        assert!(report.secrets.is_empty());
+        crate::workspace::write_tree(dir.path(), &report.folder).unwrap();
+
+        // _vault.toml is not mistaken for a connection.
+        let loaded = crate::workspace::load(dir.path()).unwrap();
+        assert_eq!(loaded.connection_count(), 4);
+        let Credential::Stored { username, password } = &loaded.settings.credential else {
+            panic!(
+                "expected stored credential, got {:?}",
+                loaded.settings.credential
+            );
+        };
+        assert_eq!(username.as_deref(), Some("EXAMPLE\\admin"));
+
+        let unlocked = Vault::unlock(&vault::read(dir.path()).unwrap().unwrap(), "master").unwrap();
+        assert_eq!(unlocked.decrypt(password).unwrap().as_str(), "example-only");
+
+        let text = std::fs::read_to_string(dir.path().join("_folder.toml")).unwrap();
+        assert!(text.contains("source = \"stored\""), "{text}");
+        assert!(!text.contains("example-only"));
+    }
+
+    #[test]
+    fn unresolved_secrets_fall_back_to_prompt() {
+        let mut report = import_str(SAMPLE, Path::new("")).unwrap();
+        report.resolve_secrets(|_| None);
+        assert_eq!(
+            report.folder.settings.credential,
+            Credential::Prompt {
+                username: Some("EXAMPLE\\admin".into())
+            }
+        );
+    }
+
+    #[test]
     fn rejects_non_rdcman_xml() {
         assert!(import_str("<foo/>", Path::new("")).is_err());
         assert!(import_str("not xml", Path::new("")).is_err());

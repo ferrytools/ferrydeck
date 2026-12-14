@@ -4,6 +4,7 @@ export type Credential =
   | { source: "inherit" }
   | { source: "none" }
   | { source: "prompt"; username?: string }
+  | { source: "stored"; username?: string; password: string }
   | { source: "current-user" }
   | { source: "ssh-agent"; username?: string }
   | { source: "keychain"; entry: string; username?: string }

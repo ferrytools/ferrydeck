@@ -101,6 +101,7 @@ fn load_folder(root: &Path, rel: &Path, name: String) -> Result<Folder> {
         if file_name.starts_with('.') {
             continue;
         }
+        let is_reserved = file_name.starts_with('_');
         let path = entry.path();
         let child_rel = rel.join(&file_name);
         if path.is_dir() {
@@ -109,7 +110,7 @@ fn load_folder(root: &Path, rel: &Path, name: String) -> Result<Folder> {
                 .push(load_folder(root, &child_rel, file_name)?);
         } else if file_name == FOLDER_FILE {
             folder.settings = read_toml(&path)?;
-        } else if path.extension().is_some_and(|e| e == EXTENSION) {
+        } else if !is_reserved && path.extension().is_some_and(|e| e == EXTENSION) {
             let connection: Connection = read_toml(&path)?;
             folder.connections.push(Entry {
                 file: child_rel,

@@ -15,13 +15,13 @@ FerryDeck is a desktop application built with [Tauri 2](https://tauri.app/): a R
                    │ Rust API
 ┌──────────────────▼───────────────────────────┐
 │ ferrydeck-core (crates/ferrydeck-core/)      │
-│  model · workspace storage · importers       │
+│  model · workspace storage · vault · import  │
 └──────────────────────────────────────────────┘
 ```
 
 ## Principles
 
-1. **No secrets in shared data.** The model has no field that can hold a password or private key. Connections only reference where a secret comes from (`Credential`). This is enforced by the types, not by convention.
+1. **No plaintext secrets in shared data.** The model has no field that can hold a plaintext password or private key. A password is either encrypted with the workspace key (`vault` module) or referenced from an external source. This is enforced by the types, not by convention.
 2. **Plain files first.** A workspace is a folder of TOML files, one per connection. It works with Git, network shares and file sync without any server. Small files mean small diffs and few merge conflicts.
 3. **Thin UI layer.** Logic lives in `ferrydeck-core` so it can be tested without a GUI and reused by a future CLI or sync server.
 4. **Reuse proven components.** RDP via [IronRDP](https://github.com/Devolutions/IronRDP) (MIT/Apache-2.0), SSH via [russh](https://github.com/Eugeny/russh), terminal via [xterm.js](https://xtermjs.org/), secrets via existing password managers rather than a home-grown vault.
@@ -34,7 +34,8 @@ FerryDeck is a desktop application built with [Tauri 2](https://tauri.app/): a R
 | SSH session | russh connection, xterm.js terminal in a tab | 0.1 |
 | Web tab | Embedded webview for admin consoles | 0.1 |
 | Secret providers | OS keychain (0.1), Bitwarden/Vaultwarden CLI and KeePassXC (0.2) | 0.1 / 0.2 |
-| Team secrets | Shared credentials encrypted with [age](https://age-encryption.org/) to the public keys of authorized colleagues | 0.2 |
+| Workspace vault | Passwords encrypted in the workspace, unlocked by a master password | done |
+| Per-colleague keys | Additional unlock of the workspace key with colleagues' public keys ([age](https://age-encryption.org/)), revocable per person | 0.2 |
 | Sync server | Optional, self-hosted, end-to-end encrypted; users, groups, folder permissions, OIDC, audit log | 1.0 |
 
 ## Why not a web app?

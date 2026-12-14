@@ -14,5 +14,5 @@ FerryDeck has not had a stable release yet. Fixes are made on the `main` branch.
 
 ## Design notes
 
-- Workspace files never contain passwords or private keys; see [docs/architecture.md](docs/architecture.md).
-- Importers move stored passwords into the OS keychain of the importing user; they are never written to workspace files.
+- Workspace files never contain plaintext passwords or private keys. Stored passwords are encrypted with XChaCha20-Poly1305 using a random workspace key, which is wrapped with a key derived from the master password via Argon2id. See [docs/workspace-format.md](docs/workspace-format.md#stored-passwords).
+- Importers re-encrypt saved passwords into the workspace vault; they are never written in plaintext.

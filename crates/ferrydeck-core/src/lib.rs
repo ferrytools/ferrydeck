@@ -4,6 +4,7 @@
 
 pub mod import;
 pub mod model;
+pub mod vault;
 pub mod workspace;
 
 use std::path::{Path, PathBuf};
@@ -23,6 +24,8 @@ pub enum Error {
     },
     #[error("{path}: {message}")]
     Parse { path: PathBuf, message: String },
+    #[error("vault: {0}")]
+    Vault(String),
     #[error("import failed: {0}")]
     Import(String),
 }

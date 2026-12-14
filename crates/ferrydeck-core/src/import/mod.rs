@@ -2,6 +2,7 @@
 
 pub mod rdcman;
 
+use crate::model::Credential;
 use crate::workspace::Folder;
 
 /// Result of an import.
@@ -10,13 +11,53 @@ pub struct ImportReport {
     /// The imported tree. Paths are relative to the import target folder.
     pub folder: Folder,
     /// Stored passwords found during the import, still in the source tool's
-    /// protected form. The tree references each one as a
-    /// [`Credential::Keychain`](crate::Credential::Keychain) entry; the caller is
-    /// expected to decrypt them and put them into the OS keychain.
-    /// They are never written to workspace files.
+    /// protected form. Until [`ImportReport::resolve_secrets`] is called, the
+    /// tree refers to each one through a placeholder
+    /// [`Credential::Keychain`] entry named [`ImportedSecret::entry`].
     pub secrets: Vec<ImportedSecret>,
     /// Human-readable notes about anything that could not be imported.
     pub warnings: Vec<String>,
+}
+
+impl ImportReport {
+    /// Replace the placeholder credential of every imported secret with the
+    /// credential returned by `resolve` (typically [`Credential::Stored`]).
+    /// Where `resolve` returns `None`, the credential becomes a prompt that
+    /// keeps the username.
+    pub fn resolve_secrets(
+        &mut self,
+        mut resolve: impl FnMut(&ImportedSecret) -> Option<Credential>,
+    ) {
+        let resolved: Vec<(String, Credential)> = self
+            .secrets
+            .iter()
+            .map(|s| {
+                let c = resolve(s).unwrap_or_else(|| Credential::Prompt {
+                    username: s.username.clone(),
+                });
+                (s.entry.clone(), c)
+            })
+            .collect();
+        replace_in(&mut self.folder, &resolved);
+        self.secrets.clear();
+    }
+}
+
+fn replace_in(folder: &mut Folder, resolved: &[(String, Credential)]) {
+    let fix = |c: &mut Credential| {
+        if let Credential::Keychain { entry, .. } = c
+            && let Some((_, new)) = resolved.iter().find(|(e, _)| e == entry)
+        {
+            *c = new.clone();
+        }
+    };
+    fix(&mut folder.settings.credential);
+    for e in &mut folder.connections {
+        fix(&mut e.connection.credential);
+    }
+    for child in &mut folder.folders {
+        replace_in(child, resolved);
+    }
 }
 
 /// A password found during an import, not yet decrypted.

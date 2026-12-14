@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Tree } from "./components/Tree";
 import { Details } from "./components/Details";
+import { VaultPanel, type VaultStatus } from "./components/VaultPanel";
 import type { Entry, Folder, ImportSummary } from "./types";
 import "./App.css";
 
@@ -12,11 +13,17 @@ export default function App() {
   const [selected, setSelected] = useState<Entry>();
   const [filter, setFilter] = useState("");
   const [message, setMessage] = useState<string>();
+  const [vaultStatus, setVaultStatus] = useState<VaultStatus>("none");
+
+  async function refreshVault(path: string) {
+    setVaultStatus(await invoke<VaultStatus>("vault_status", { workspacePath: path }));
+  }
 
   async function load(path: string) {
     try {
       setTree(await invoke<Folder>("load_workspace", { path }));
       setWorkspacePath(path);
+      await refreshVault(path);
       setSelected(undefined);
       setMessage(undefined);
     } catch (e) {
@@ -40,7 +47,7 @@ export default function App() {
       const s = await invoke<ImportSummary>("import_rdcman", { rdgPath, workspacePath });
       await load(workspacePath);
       const parts = [`Imported ${s.connections} connections.`];
-      if (s.passwords_imported > 0) parts.push(`${s.passwords_imported} passwords moved to the OS keychain.`);
+      if (s.passwords_imported > 0) parts.push(`${s.passwords_imported} passwords stored encrypted in the workspace.`);
       if (s.passwords_failed > 0) parts.push(`${s.passwords_failed} passwords could not be imported; FerryDeck will ask for them.`);
       parts.push(...s.warnings);
       setMessage(parts.join(" "));
@@ -60,6 +67,9 @@ export default function App() {
               Import RDCMan
             </button>
           </div>
+          {workspacePath && (
+            <VaultPanel workspacePath={workspacePath} status={vaultStatus} onChange={() => refreshVault(workspacePath)} />
+          )}
           {tree && (
             <input
               type="search"

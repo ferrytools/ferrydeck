@@ -15,3 +15,7 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Key derivation is deliberately slow; keep it usable in debug builds.
+[profile.dev.package.argon2]
+opt-level = 3
