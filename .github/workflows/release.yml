@@ -1,0 +1,108 @@
+name: Release
+
+# Builds installers and attaches them to a draft GitHub release.
+# Start it by pushing a version tag that matches src-tauri/tauri.conf.json,
+# e.g. `git tag v0.1.0 && git push origin v0.1.0`. Only maintainers can push
+# tags, so this workflow may use the self-hosted Mac.
+
+on:
+  push:
+    tags: ["v*"]
+  # Dry run (build only, no release) when this workflow itself changes.
+  pull_request:
+    paths: [".github/workflows/release.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  check-version:
+    name: Check tag matches app version
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare tag and tauri.conf.json
+        run: |
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match app version v${version} in src-tauri/tauri.conf.json"
+            exit 1
+          fi
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: check-version
+    if: ${{ !cancelled() && needs.check-version.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            runner: windows-latest
+            args: ""
+          - name: macOS (Universal)
+            # Self-hosted Mac of the ferrytools organization (see runs-on).
+            runner: self-hosted-mac
+            args: "--target universal-apple-darwin"
+          - name: Linux
+            runner: ubuntu-22.04
+            args: ""
+    # Fork PRs never reach the self-hosted Mac.
+    runs-on: ${{ matrix.runner != 'self-hosted-mac' && matrix.runner || ((github.ref_type == 'tag' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.FERRYDECK_MACOS_RUNNER || 'ferrydesk-mac')) || 'macos-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # tauri-action defaults this to "true", which makes the DMG bundler run
+          # the Finder/AppleScript layout step. That times out on the headless
+          # self-hosted Mac, so let the bundler skip it as on any CI.
+          TAURI_BUNDLER_DMG_IGNORE_CI: "false"
+        with:
+          # Empty on pull requests: build only, no release.
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          releaseName: ${{ github.ref_type == 'tag' && format('FerryDeck {0}', github.ref_name) || '' }}
+          releaseBody: |
+            Unsigned preview build. Windows SmartScreen and macOS Gatekeeper will warn on first start.
+            See the README for what works in this version.
+          releaseDraft: true
+          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
+          args: ${{ matrix.args }}
+
+      - name: Upload installers (dry run)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ferrydeck-${{ runner.os }}
+          path: |
+            target/**/release/bundle/msi/*.msi
+            target/**/release/bundle/nsis/*.exe
+            target/**/release/bundle/dmg/*.dmg
+            target/**/release/bundle/deb/*.deb
+            target/**/release/bundle/rpm/*.rpm
+            target/**/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+          retention-days: 7

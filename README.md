@@ -63,6 +63,10 @@ Everyone on the team sees the same tree. Passwords can be shared in two ways:
 
 Details: [docs/workspace-format.md](docs/workspace-format.md). An example workspace lives in [examples/workspace](examples/workspace).
 
+## Download
+
+Installers for Windows (`.msi`, `-setup.exe`), macOS (`.dmg`, universal) and Linux (`.deb`, `.rpm`, `.AppImage`) are attached to each [release](https://github.com/ferrytools/ferrydeck/releases). Preview builds are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper warn on first start.
+
 ## Getting started (development)
 
 Prerequisites:
@@ -97,6 +101,12 @@ More in [docs/architecture.md](docs/architecture.md).
 2. **0.2, teams:** per-colleague keys for the workspace vault ([age](https://age-encryption.org/)), Bitwarden/Vaultwarden and KeePassXC integration, mRemoteNG import.
 3. **0.3, more protocols:** VNC, SFTP, Telnet and serial, jump hosts.
 4. **1.0, optional sync server:** self-hosted, end-to-end encrypted, users, groups and folder permissions, OIDC sign-in, audit log.
+
+## Releasing
+
+1. Set the new version in `src-tauri/tauri.conf.json`, `package.json` and the workspace `Cargo.toml`, merge to `main`.
+2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+3. The [Release workflow](.github/workflows/release.yml) builds all installers and creates a **draft** release. Check it and publish.
 
 ## Contributing
 
