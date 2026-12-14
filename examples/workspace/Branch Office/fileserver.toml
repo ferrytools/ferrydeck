@@ -1,0 +1,5 @@
+id = "c4e8a1f2-3b6d-4e9a-b7c1-8d2f5a0e3b94"
+name = "File server"
+protocol = "rdp"
+host = "fs01.branch.example.com"
+port = 3390

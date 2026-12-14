@@ -1,0 +1,10 @@
+id = "a2b5c0de-7f1e-4b6a-8d3c-2e9f4a1b6c70"
+name = "Linux jump host"
+protocol = "ssh"
+host = "192.0.2.10"
+port = 2222
+notes = "Entry point for the lab network."
+
+[credential]
+source = "ssh-agent"
+username = "admin"

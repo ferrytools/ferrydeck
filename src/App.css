@@ -1,0 +1,57 @@
+:root {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  color: #1f2328;
+  background: #ffffff;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color: #e6edf3;
+    background: #0d1117;
+  }
+  .sidebar { background: #161b22 !important; border-color: #30363d !important; }
+  .connection.selected { background: #1f6feb33 !important; }
+}
+
+body { margin: 0; }
+
+.layout { display: flex; height: 100vh; }
+
+.sidebar {
+  width: 300px;
+  overflow: auto;
+  background: #f6f8fa;
+  border-right: 1px solid #d0d7de;
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+.sidebar h1 { font-size: 18px; margin: 0 0 8px; }
+.actions { display: flex; gap: 6px; margin-bottom: 8px; }
+.sidebar input { width: 100%; box-sizing: border-box; margin-bottom: 8px; padding: 4px 6px; }
+
+main { flex: 1; overflow: auto; padding: 16px 24px; }
+
+.tree, .tree ul { list-style: none; margin: 0; padding-left: 12px; }
+.tree { padding-left: 0; }
+.folder-toggle { background: none; border: none; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; }
+.connection { padding: 3px 4px; border-radius: 4px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+.connection.selected { background: #ddf4ff; }
+
+.badge { font-size: 10px; text-transform: uppercase; padding: 0 4px; border-radius: 3px; color: #fff; min-width: 28px; text-align: center; }
+.badge-rdp { background: #0969da; }
+.badge-ssh { background: #1a7f37; }
+.badge-web { background: #8250df; }
+
+.details dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
+.details dt { color: #656d76; }
+.details dd { margin: 0; }
+.notes { white-space: pre-wrap; }
+.hint { color: #656d76; }
+.message { padding: 8px 12px; border: 1px solid #d0d7de; border-radius: 6px; margin-bottom: 12px; }
+
+.vault { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; padding: 8px; border: 1px solid #d0d7de; border-radius: 6px; }
+.vault label { font-size: 12px; }
+.vault .error { color: #cf222e; font-size: 12px; }

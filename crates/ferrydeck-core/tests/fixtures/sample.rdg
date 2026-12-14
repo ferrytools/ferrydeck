@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sample RDCMan file for tests. All hosts and names are placeholders
+     (example.com, RFC 5737 addresses); the "password" is fake. -->
+<RDCMan programVersion="2.93" schemaVersion="3">
+  <file>
+    <credentialsProfiles />
+    <properties>
+      <expanded>True</expanded>
+      <name>Example Lab</name>
+    </properties>
+    <logonCredentials inherit="None">
+      <profileName scope="Local">Custom</profileName>
+      <userName>admin</userName>
+      <password>AQAAANCMnd8BFdERjHoAwE/Cl+sBAAAAFAKEFAKEFAKE</password>
+      <domain>EXAMPLE</domain>
+    </logonCredentials>
+    <group>
+      <properties>
+        <expanded>True</expanded>
+        <name>Datacenter</name>
+      </properties>
+      <server>
+        <properties>
+          <displayName>DC 01</displayName>
+          <name>dc01.example.com</name>
+        </properties>
+      </server>
+      <server>
+        <properties>
+          <name>192.0.2.20</name>
+          <comment>Test VM</comment>
+        </properties>
+        <logonCredentials inherit="None">
+          <profileName scope="Local">Windows credentials</profileName>
+        </logonCredentials>
+        <connectionSettings inherit="None">
+          <connectToConsole>False</connectToConsole>
+          <startProgram />
+          <workingDir />
+          <port>3390</port>
+          <loadBalanceInfo />
+        </connectionSettings>
+      </server>
+      <group>
+        <properties>
+          <name>Backup</name>
+        </properties>
+        <server>
+          <properties>
+            <name>backup01.example.com</name>
+          </properties>
+        </server>
+      </group>
+    </group>
+    <server>
+      <properties>
+        <displayName>Jump Host</displayName>
+        <name>jump.example.com</name>
+      </properties>
+    </server>
+    <smartGroup>
+      <properties>
+        <name>All DCs</name>
+      </properties>
+      <ruleGroup operator="All">
+        <rule><property>DisplayName</property><operator>Matches</operator><value>DC</value></rule>
+      </ruleGroup>
+    </smartGroup>
+  </file>
+</RDCMan>

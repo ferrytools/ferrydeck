@@ -1,0 +1,5 @@
+# Defaults for everything in this workspace.
+# Each person resolves this item in their own Bitwarden/Vaultwarden vault.
+[credential]
+source = "bitwarden"
+item = "Domain admin"
