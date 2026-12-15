@@ -120,8 +120,8 @@ More in [docs/architecture.md](docs/architecture.md).
 ## Releasing
 
 1. Set the new version in `src-tauri/tauri.conf.json`, `package.json` and the workspace `Cargo.toml`, merge to `main`.
-2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
-3. The [Release workflow](.github/workflows/release.yml) builds all installers and creates a **draft** release. Check it and publish.
+2. Either tag and push (`git tag v0.1.0 && git push origin v0.1.0`), or create a release with a new tag `v0.1.0` on GitHub.
+3. The [Release workflow](.github/workflows/release.yml) builds all installers (about 15 minutes) and attaches them to the release for that tag. Without an existing release it creates a **draft**: check it and publish.
 
 ## Contributing
 

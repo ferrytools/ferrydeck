@@ -1,9 +1,12 @@
 name: Release
 
-# Builds installers and attaches them to a draft GitHub release.
+# Builds installers and attaches them to the GitHub release of a version tag.
 # Start it by pushing a version tag that matches src-tauri/tauri.conf.json,
-# e.g. `git tag v0.1.0 && git push origin v0.1.0`. Only maintainers can push
-# tags, so this workflow may use the self-hosted Mac.
+# e.g. `git tag v0.1.0 && git push origin v0.1.0`, or by publishing a release
+# with a new tag on GitHub. If a release for the tag already exists (also one
+# created in the GitHub UI), the installers are added to it; otherwise a draft
+# release is created. Only maintainers can push tags, so this workflow may use
+# the self-hosted Mac.
 
 on:
   push:
@@ -30,10 +33,38 @@ jobs:
             exit 1
           fi
 
+  prepare-release:
+    name: Find or create release
+    needs: check-version
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    outputs:
+      id: ${{ steps.release.outputs.id }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRERELEASE: ${{ startsWith(github.ref_name, 'v0.') }}
+        run: |
+          # Drafts are only visible in the list, so search it instead of releases/tags/<tag>.
+          id=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq "[.[] | select(.tag_name == \"${GITHUB_REF_NAME}\")] | sort_by(.draft) | .[0].id // empty")
+          if [ -z "$id" ]; then
+            id=$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
+              -f tag_name="${GITHUB_REF_NAME}" \
+              -f name="FerryDeck ${GITHUB_REF_NAME}" \
+              -f body="Unsigned preview build. Windows SmartScreen and macOS Gatekeeper will warn on first start. See the README for what works in this version." \
+              -F draft=true -F prerelease="${PRERELEASE}" --jq .id)
+            echo "Created draft release $id"
+          else
+            echo "Using existing release $id"
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build (${{ matrix.name }})
-    needs: check-version
-    if: ${{ !cancelled() && needs.check-version.result != 'failure' }}
+    needs: [check-version, prepare-release]
+    if: ${{ !cancelled() && needs.check-version.result != 'failure' && needs.prepare-release.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:
@@ -83,13 +114,7 @@ jobs:
           TAURI_BUNDLER_DMG_IGNORE_CI: "false"
         with:
           # Empty on pull requests: build only, no release.
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseName: ${{ github.ref_type == 'tag' && format('FerryDeck {0}', github.ref_name) || '' }}
-          releaseBody: |
-            Unsigned preview build. Windows SmartScreen and macOS Gatekeeper will warn on first start.
-            See the README for what works in this version.
-          releaseDraft: true
-          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
+          releaseId: ${{ needs.prepare-release.outputs.id }}
           args: ${{ matrix.args }}
 
       - name: Upload installers (dry run)
