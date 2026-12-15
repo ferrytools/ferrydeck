@@ -23,17 +23,21 @@ pub fn launch(
     name: &str,
     rdp: &RdpSettings,
     r: &Resolved,
+    ignore_certificates: bool,
 ) -> Result<String, String> {
-    platform::launch(app, name, rdp, r)
+    platform::launch(app, name, rdp, r, ignore_certificates)
 }
 
 /// Contents of a `.rdp` file. Never contains a password.
 #[cfg_attr(target_os = "linux", allow(dead_code))]
-fn rdp_file(rdp: &RdpSettings, username: Option<&str>) -> String {
+fn rdp_file(rdp: &RdpSettings, username: Option<&str>, ignore_certificates: bool) -> String {
+    // authentication level 0: connect without warning if the server cannot
+    // be authenticated; 2: warn (the client's default).
     let mut s = format!(
-        "full address:s:{}:{}\r\nscreen mode id:i:1\r\ndynamic resolution:i:1\r\n",
+        "full address:s:{}:{}\r\nscreen mode id:i:1\r\ndynamic resolution:i:1\r\nauthentication level:i:{}\r\n",
         rdp.host,
-        rdp.effective_port()
+        rdp.effective_port(),
+        if ignore_certificates { 0 } else { 2 }
     );
     if let Some(u) = username {
         s.push_str(&format!("username:s:{u}\r\n"));
@@ -104,6 +108,7 @@ mod platform {
         name: &str,
         rdp: &RdpSettings,
         r: &Resolved,
+        ignore_certificates: bool,
     ) -> Result<String, String> {
         let target = format!("TERMSRV/{}", rdp.host);
         let handed_over = match (&r.username, &r.password) {
@@ -113,7 +118,11 @@ mod platform {
             }
             _ => false,
         };
-        let path = write_rdp_file(app, name, &rdp_file(rdp, r.username.as_deref()))?;
+        let path = write_rdp_file(
+            app,
+            name,
+            &rdp_file(rdp, r.username.as_deref(), ignore_certificates),
+        )?;
         Command::new("mstsc.exe")
             .arg(&path)
             .spawn()
@@ -140,8 +149,13 @@ mod platform {
         name: &str,
         rdp: &RdpSettings,
         r: &Resolved,
+        ignore_certificates: bool,
     ) -> Result<String, String> {
-        let path = write_rdp_file(app, name, &rdp_file(rdp, r.username.as_deref()))?;
+        let path = write_rdp_file(
+            app,
+            name,
+            &rdp_file(rdp, r.username.as_deref(), ignore_certificates),
+        )?;
         app.opener()
             .open_path(path.to_string_lossy(), None::<&str>)
             .map_err(|e| {
@@ -185,6 +199,7 @@ mod platform {
         name: &str,
         rdp: &RdpSettings,
         r: &Resolved,
+        ignore_certificates: bool,
     ) -> Result<String, String> {
         let client = find_client().ok_or(
             "FreeRDP is not installed. Install the package \"freerdp3-x11\" or \"freerdp2-x11\".",
@@ -199,7 +214,13 @@ mod platform {
             format!("/v:{}:{}", rdp.host, rdp.effective_port()),
             format!("/title:{title}"),
             "/dynamic-resolution".to_string(),
-            if legacy { "/cert-tofu" } else { "/cert:tofu" }.to_string(),
+            match (legacy, ignore_certificates) {
+                (true, true) => "/cert-ignore",
+                (true, false) => "/cert-tofu",
+                (false, true) => "/cert:ignore",
+                (false, false) => "/cert:tofu",
+            }
+            .to_string(),
         ];
         if let Some(u) = &r.username {
             args.push(format!("/u:{u}"));
@@ -263,9 +284,11 @@ mod tests {
                 port: None,
             },
             Some("EXAMPLE\\admin"),
+            true,
         );
         assert!(f.contains("full address:s:dc01.example.com:3389"));
         assert!(f.contains("username:s:EXAMPLE\\admin"));
         assert!(!f.to_lowercase().contains("password"));
+        assert!(f.contains("authentication level:i:0"));
     }
 }

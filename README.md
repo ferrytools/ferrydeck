@@ -22,7 +22,9 @@ FerryDeck is part of the **ferrytools** family.
 
 Available now:
 
-- **RDP** through the system's own client, with the stored password handed over securely:
+- **RDP in tabs** inside FerryDeck (built on [IronRDP](https://github.com/Devolutions/IronRDP)): keyboard, mouse, clipboard, the remote desktop follows the tab size, *Ctrl+Alt+Del* button, automatic reconnect.
+  Server certificates are remembered on first use and FerryDeck warns only if one changes; *Settings (⚙) → Ignore RDP certificate warnings* turns that off completely, also for the native clients.
+- **RDP in the system's own client** as an alternative (per click with *Open in RDP client*, or always via Settings), with the stored password handed over securely:
   Windows uses Remote Desktop Connection (`mstsc`) with a short-lived Windows credential;
   macOS opens the connection in Microsoft's *Windows App* and puts the password on the clipboard for 30 seconds;
   Linux uses FreeRDP (`xfreerdp3`), with the password passed on stdin, never on the command line.
@@ -33,7 +35,7 @@ Available now:
 - **Passwords stored in the workspace,** encrypted with a workspace key that is unlocked by a master password (Argon2id + XChaCha20-Poly1305).
 - **Or credential references:** ask on connect, current OS login, SSH agent, your personal OS keychain; Bitwarden/Vaultwarden and KeePassXC references are stored and FerryDeck asks for the password until those integrations land.
 - **Folder-level credentials** inherited by everything below (like RDCMan groups).
-- **Import from Microsoft RDCMan** (`.rdg`), including saved passwords: on Windows they are decrypted and re-encrypted into the workspace vault.
+- **Import from Microsoft RDCMan** (`.rdg`), including saved passwords: on Windows they are decrypted and re-encrypted into the workspace vault. Group credentials (*Inherit from parent*) and credential profiles stored in the `.rdg` file are kept, so servers inherit their group's login like in RDCMan.
 
 Planned next: see [roadmap](#roadmap).
 
@@ -96,7 +98,7 @@ Runtime requirements: SSH needs the `ssh` command (built into Windows 10/11 and 
 1. **Open a workspace.** Pick a folder; an empty one starts a new workspace. FerryDeck reopens the last workspace on start.
 2. **Set a master password** (left panel) if you want to store passwords in the workspace. Colleagues who open the same folder unlock it with the same master password.
 3. **Add connections** with *+ Connection* or import an RDCMan file with *Import RDCMan*. Set credentials on a folder to use them for everything inside.
-4. **Connect** with a double-click or the *Connect* button. SSH opens in a tab, RDP in the system's RDP client, web consoles in a FerryDeck window (*Open in browser* uses your default browser).
+4. **Connect** with a double-click or the *Connect* button. SSH and RDP open in tabs, web consoles in a FerryDeck window (*Open in browser* uses your default browser).
 
 ## Project layout
 
@@ -112,9 +114,9 @@ More in [docs/architecture.md](docs/architecture.md).
 
 ## Roadmap
 
-1. **0.1, first usable release (done):** RDP via native clients, SSH and web consoles, editor, workspace vault, OS keychain, RDCMan import.
+1. **0.1, first usable release (done):** RDP in tabs and via native clients, SSH and web consoles, editor, workspace vault, OS keychain, RDCMan import.
 2. **0.2, teams:** per-colleague keys for the workspace vault ([age](https://age-encryption.org/)), Bitwarden/Vaultwarden and KeePassXC integration, mRemoteNG import.
-3. **0.3, embedded sessions and more protocols:** RDP inside a FerryDeck tab (via [IronRDP](https://github.com/Devolutions/IronRDP)), web consoles in tabs, VNC, SFTP, Telnet and serial, jump hosts.
+3. **0.3, embedded sessions and more protocols:** web consoles in tabs, multi-monitor and drive redirection for embedded RDP, VNC, SFTP, Telnet and serial, jump hosts.
 4. **1.0, optional sync server:** self-hosted, end-to-end encrypted, users, groups and folder permissions, OIDC sign-in, audit log.
 
 ## Releasing

@@ -27,6 +27,11 @@ tauri-plugin-clipboard-manager = "2"
 tauri-plugin-opener = "2"
 keyring = "4.2.0"
 uuid = { version = "1.29.3", features = ["v4"] }
+ironrdp = { version = "0.18", features = ["connector", "session", "graphics", "input", "pdu"] }
+ironrdp-tls = "0.3"
+tokio = { version = "1", features = ["net", "sync", "time", "macros", "rt"] }
+sha2 = "0.11.3"
+ironrdp-client = { version = "0.2", features = ["rustls", "clipboard"] }
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.101.0", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_Security_Credentials"] }

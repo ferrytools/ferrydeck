@@ -87,3 +87,5 @@ Saved passwords are imported into the **workspace vault**, so the workspace must
 2. Each password is re-encrypted with the workspace key and stored as `source = "stored"` together with the username.
 
 If a password cannot be decrypted (not on Windows, another user's file, or RDCMan certificate encryption), the credential falls back to `prompt` with the username kept, and the import reports a warning.
+
+Group logins are kept: a group's credentials go into its folder's `_folder.toml`, and servers set to *Inherit from parent* inherit them. Credential profiles defined in the `.rdg` file (*File* scope) are resolved for every server and group that uses them. Profiles stored only in RDCMan's local settings on one PC (*Local* scope) are not part of the file; those connections fall back to `prompt` with a warning.

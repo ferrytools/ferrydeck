@@ -2,6 +2,7 @@
 
 mod connect;
 mod rdp;
+mod rdp_embedded;
 mod secrets;
 mod state;
 mod terminal;
@@ -35,6 +36,11 @@ pub fn run() {
             connect::open_rdp,
             connect::open_web,
             connect::copy_credential,
+            rdp_embedded::rdp_open,
+            rdp_embedded::rdp_input,
+            rdp_embedded::rdp_resize,
+            rdp_embedded::rdp_close,
+            rdp_embedded::rdp_forget_certificate,
             terminal::ssh_open,
             terminal::ssh_write,
             terminal::ssh_resize,
