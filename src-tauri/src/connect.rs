@@ -103,6 +103,11 @@ pub struct PrepareInfo {
     needs_username: bool,
     /// Human-readable source of the credential, for the prompt.
     source: String,
+    /// A password is available without asking.
+    has_password: bool,
+    /// The credential is the current OS login (single sign-on), which only
+    /// the system's own RDP client can use.
+    current_user: bool,
 }
 
 /// Find out what the UI must ask before connecting.
@@ -129,6 +134,8 @@ pub fn prepare_connect(
         protocol: connection.endpoint.protocol_name(),
         needs_password: r.ask && r.password.is_none() && !is_web,
         needs_username: r.ask && r.username.is_none() && !is_web,
+        has_password: r.password.is_some(),
+        current_user: matches!(credential, Credential::CurrentUser),
         username: r.username,
         source,
     })
@@ -142,6 +149,7 @@ pub fn open_rdp(
     file: PathBuf,
     username: Option<String>,
     password: Option<String>,
+    ignore_certificates: bool,
     state: State<AppState>,
 ) -> Result<String, String> {
     let (connection, credential) = load(&workspace_path, &file)?;
@@ -149,7 +157,7 @@ pub fn open_rdp(
         return Err("not an RDP connection".into());
     };
     let r = resolve(&state, &workspace_path, &credential, username, password)?;
-    rdp::launch(&app, &connection.name, rdp, &r)
+    rdp::launch(&app, &connection.name, rdp, &r, ignore_certificates)
 }
 
 /// Open a website in a FerryDeck window or the default browser.

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- RDCMan file using a named credential profile on a group.
+     All hosts and names are placeholders; the "password" is fake. -->
+<RDCMan programVersion="2.93" schemaVersion="3">
+  <file>
+    <credentialsProfiles>
+      <credentialsProfile inherit="None">
+        <profileName scope="File">Lab admin</profileName>
+        <userName>labadmin</userName>
+        <password>AQAAANCMnd8BFdERjHoAwE/Cl+sBAAAAPROFILEFAKE</password>
+        <domain>EXAMPLE</domain>
+      </credentialsProfile>
+    </credentialsProfiles>
+    <properties>
+      <name>Profiles</name>
+    </properties>
+    <group>
+      <properties>
+        <name>Servers</name>
+      </properties>
+      <logonCredentials inherit="None">
+        <profileName scope="File">Lab admin</profileName>
+      </logonCredentials>
+      <group>
+        <properties>
+          <name>Inner</name>
+        </properties>
+        <server>
+          <properties>
+            <name>app01.example.com</name>
+          </properties>
+          <logonCredentials inherit="FromParent" />
+        </server>
+      </group>
+    </group>
+    <group>
+      <properties>
+        <name>Local profile</name>
+      </properties>
+      <logonCredentials inherit="None">
+        <profileName scope="Local">Only on my PC</profileName>
+      </logonCredentials>
+      <server>
+        <properties>
+          <name>web01.example.com</name>
+        </properties>
+      </server>
+    </group>
+  </file>
+</RDCMan>

@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use ferrydeck_core::vault::Vault;
 
+use crate::rdp_embedded::RdpSession;
 use crate::terminal::Session;
 
 #[derive(Default)]
@@ -14,6 +15,8 @@ pub struct AppState {
     /// The unlocked vault and the workspace it belongs to.
     vault: Mutex<Option<(PathBuf, Vault)>>,
     pub sessions: Mutex<HashMap<u32, Session>>,
+    /// Embedded RDP sessions.
+    pub rdp: Mutex<HashMap<u32, RdpSession>>,
     next_session: AtomicU32,
 }
 

@@ -1,4 +1,5 @@
 import type { Credential, Entry, Folder } from "../types";
+import { inheritedCredential } from "../types";
 
 export function describeCredential(c?: Credential): string {
   switch (c?.source ?? "inherit") {
@@ -23,21 +24,31 @@ export function describeCredential(c?: Credential): string {
   }
 }
 
+function describeEffective(tree: Folder, entry: Entry): string {
+  const own = entry.connection.credential;
+  if (own && own.source !== "inherit") return describeCredential(own);
+  const inherited = inheritedCredential(tree, entry.file);
+  if (!inherited) return "Ask on connect (nothing set on any folder)";
+  return `${describeCredential(inherited.credential)}, from folder "${inherited.folder.name}"`;
+}
+
 function withUser(text: string, c?: Credential): string {
   return c && "username" in c && c.username ? `${text} (${c.username})` : text;
 }
 
 interface ConnectionProps {
   entry: Entry;
+  tree: Folder;
   onConnect: () => void;
   onOpenInBrowser: () => void;
+  onOpenExternal: () => void;
   onEdit: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
   onCopy: (field: "username" | "password") => void;
 }
 
-export function ConnectionDetails({ entry, onConnect, onOpenInBrowser, onEdit, onDuplicate, onDelete, onCopy }: ConnectionProps) {
+export function ConnectionDetails({ entry, tree, onConnect, onOpenInBrowser, onOpenExternal, onEdit, onDuplicate, onDelete, onCopy }: ConnectionProps) {
   const c = entry.connection;
   const target = c.protocol === "web" ? c.url : `${c.host}:${c.port ?? (c.protocol === "rdp" ? 3389 : 22)}`;
 
@@ -51,6 +62,7 @@ export function ConnectionDetails({ entry, onConnect, onOpenInBrowser, onEdit, o
           {c.protocol === "web" ? "Open" : "Connect"}
         </button>
         {c.protocol === "web" && <button onClick={onOpenInBrowser}>Open in browser</button>}
+        {c.protocol === "rdp" && <button onClick={onOpenExternal}>Open in RDP client</button>}
         <button onClick={() => onCopy("username")}>Copy username</button>
         <button onClick={() => onCopy("password")}>Copy password</button>
       </div>
@@ -58,7 +70,7 @@ export function ConnectionDetails({ entry, onConnect, onOpenInBrowser, onEdit, o
         <dt>Target</dt>
         <dd>{target}</dd>
         <dt>Credentials</dt>
-        <dd>{describeCredential(c.credential)}</dd>
+        <dd>{describeEffective(tree, entry)}</dd>
         {c.tags && c.tags.length > 0 && (
           <>
             <dt>Tags</dt>

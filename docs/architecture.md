@@ -32,14 +32,15 @@ FerryDeck is a desktop application built with [Tauri 2](https://tauri.app/): a R
 | Protocol | How it runs | How the password gets there |
 | --- | --- | --- |
 | SSH | System `ssh` in a pseudo-terminal (`portable-pty`), streamed to an xterm.js tab over a Tauri channel. `StrictHostKeyChecking=accept-new`; the host is passed after `--` so it cannot inject options. | Typed in when OpenSSH shows its password prompt. Keys and the SSH agent work unchanged. |
+| RDP in a tab (default) | [IronRDP](https://github.com/Devolutions/IronRDP) client in Rust on its own thread; frames go to a `<canvas>` over a Tauri channel, input comes back as fast-path events. TLS server certificates are pinned on first use (SHA-256 in `known_rdp_certificates.json` in the app data folder) unless *Ignore RDP certificate warnings* is on. | Kept in Rust and passed to the RDP connector (CredSSP/NLA); the UI only sees what the user typed into a prompt. |
 | RDP, Windows | `mstsc` with a temporary `.rdp` file | A `TERMSRV/<host>` entry in Windows Credential Manager, removed again after 30 seconds |
 | RDP, macOS | `.rdp` file opened with Microsoft *Windows App* | Clipboard, cleared after 30 seconds (Windows App has no other way to receive it) |
 | RDP, Linux | FreeRDP 3 (`xfreerdp3`/`sdl-freerdp3`), FreeRDP 2 as fallback | Whole command line on stdin (`/args-from:stdin`), so it never appears in the process list |
 | Web | A separate FerryDeck window (system webview) or the default browser; only `http(s)` URLs | Copy buttons for username and password |
 
-### Decision: native RDP clients first, embedded RDP later
+### Decision: embedded RDP by default, native clients as fallback
 
-The 0.1 release uses each platform's RDP client instead of embedding IronRDP. Native clients already support everything admins rely on (NLA/CredSSP with Kerberos, smart cards, multi-monitor, RD Gateway, audio, drive redirection) and are maintained by Microsoft and the FreeRDP project. Embedding IronRDP into a tab is planned for 0.3, once its feature set covers those cases.
+RDP opens in a FerryDeck tab via IronRDP, so all sessions live in one window like in RDCMan. Native clients still support things the embedded client does not yet (Kerberos and smart cards, multi-monitor, RD Gateway, audio, drive redirection), so every RDP tab and the details pane offer *Open in RDP client*, and a setting makes the native client the default. Connections that use the current Windows login always use the native client.
 
 ### Decision: system OpenSSH instead of an embedded SSH library
 
@@ -49,10 +50,10 @@ Using the installed `ssh` gives users their existing `~/.ssh/config`, keys, agen
 
 | Component | Purpose | Milestone |
 | --- | --- | --- |
-| RDP session | Native client (`mstsc`, Windows App, FreeRDP) | done |
+| RDP session | Embedded tab (IronRDP) and native client (`mstsc`, Windows App, FreeRDP) | done |
 | SSH session | System OpenSSH in a PTY, xterm.js terminal in a tab | done |
 | Web console | Separate FerryDeck window or default browser | done |
-| Embedded RDP / web tabs | IronRDP rendering into a tab; web consoles as tabs | 0.3 |
+| Web tabs, RDP extras | Web consoles as tabs; multi-monitor, drives and audio for embedded RDP | 0.3 |
 | Secret providers | OS keychain (done), Bitwarden/Vaultwarden CLI and KeePassXC (0.2) | done / 0.2 |
 | Workspace vault | Passwords encrypted in the workspace, unlocked by a master password | done |
 | Per-colleague keys | Additional unlock of the workspace key with colleagues' public keys ([age](https://age-encryption.org/)), revocable per person | 0.2 |

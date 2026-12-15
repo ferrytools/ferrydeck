@@ -32,28 +32,39 @@ pub fn import_str(xml: &str, target: &Path) -> Result<ImportReport> {
     let file = child(root, "file")
         .ok_or_else(|| Error::Import("RDCMan file has no <file> element".into()))?;
 
-    let mut report = ImportReport::default();
-    report.folder = read_group(
-        file,
-        target.to_path_buf(),
-        &mut report.secrets,
-        &mut report.warnings,
-    );
-    Ok(report)
+    // Named credential profiles ("scope=File"), defined in <credentialsProfiles>
+    // of the file or a group and referenced by name from <logonCredentials>.
+    let profiles = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("credentialsProfile"))
+        .filter_map(|n| text_of(n, "profileName").map(|name| (name, n)))
+        .collect();
+    let mut ctx = Ctx {
+        profiles,
+        secrets: Vec::new(),
+        warnings: Vec::new(),
+    };
+    let folder = read_group(file, target.to_path_buf(), &mut ctx);
+    Ok(ImportReport {
+        folder,
+        secrets: ctx.secrets,
+        warnings: ctx.warnings,
+    })
 }
 
-fn read_group(
-    node: Node,
-    path: PathBuf,
-    secrets: &mut Vec<ImportedSecret>,
-    warnings: &mut Vec<String>,
-) -> Folder {
+struct Ctx<'a, 'i> {
+    profiles: Vec<(String, Node<'a, 'i>)>,
+    secrets: Vec<ImportedSecret>,
+    warnings: Vec<String>,
+}
+
+fn read_group(node: Node, path: PathBuf, ctx: &mut Ctx) -> Folder {
     let name = property(node, "name").unwrap_or_else(|| "Imported".into());
     let mut folder = Folder {
         name,
         path,
         settings: FolderSettings {
-            credential: read_credentials(node, secrets),
+            credential: read_credentials(node, ctx),
         },
         ..Folder::default()
     };
@@ -63,23 +74,21 @@ fn read_group(
             "group" => {
                 let child_name = property(item, "name").unwrap_or_else(|| "Group".into());
                 let child_path = folder.path.join(slug(&child_name));
-                folder
-                    .folders
-                    .push(read_group(item, child_path, secrets, warnings));
+                folder.folders.push(read_group(item, child_path, ctx));
             }
-            "server" => match read_server(item, secrets) {
+            "server" => match read_server(item, ctx) {
                 Some(connection) => {
                     let file = folder
                         .path
                         .join(format!("{}.toml", unique_stem(&folder, &connection)));
                     folder.connections.push(Entry { file, connection });
                 }
-                None => warnings.push(format!(
+                None => ctx.warnings.push(format!(
                     "skipped a server without host name in '{}'",
                     folder.name
                 )),
             },
-            "smartGroup" => warnings.push(format!(
+            "smartGroup" => ctx.warnings.push(format!(
                 "smart group '{}' skipped (dynamic groups are not supported yet)",
                 property(item, "name").unwrap_or_default()
             )),
@@ -89,7 +98,7 @@ fn read_group(
     folder
 }
 
-fn read_server(node: Node, secrets: &mut Vec<ImportedSecret>) -> Option<Connection> {
+fn read_server(node: Node, ctx: &mut Ctx) -> Option<Connection> {
     let host = property(node, "name").filter(|h| !h.is_empty())?;
     let name = property(node, "displayName")
         .filter(|n| !n.is_empty())
@@ -101,29 +110,48 @@ fn read_server(node: Node, secrets: &mut Vec<ImportedSecret>) -> Option<Connecti
     let comment = property(node, "comment").unwrap_or_default();
 
     let mut connection = Connection::new(name, Endpoint::Rdp(RdpSettings { host, port }));
-    connection.credential = read_credentials(node, secrets);
+    connection.credential = read_credentials(node, ctx);
     connection.notes = comment;
     Some(connection)
 }
 
 /// Map `<logonCredentials>` to a [`Credential`] reference.
-fn read_credentials(node: Node, secrets: &mut Vec<ImportedSecret>) -> Credential {
+fn read_credentials(node: Node, ctx: &mut Ctx) -> Credential {
     let Some(creds) = child(node, "logonCredentials") else {
         return Credential::Inherit;
     };
     if creds.attribute("inherit").unwrap_or("FromParent") == "FromParent" {
         return Credential::Inherit;
     }
-    if text_of(creds, "profileName").as_deref() == Some("Windows credentials") {
-        return Credential::CurrentUser;
-    }
-    let user = text_of(creds, "userName").filter(|u| !u.is_empty());
-    let domain = text_of(creds, "domain").filter(|d| !d.is_empty());
+    let profile = text_of(creds, "profileName").unwrap_or_default();
+    let source = match profile.as_str() {
+        "Windows credentials" => return Credential::CurrentUser,
+        // Inline credentials. Older files have no profile name at all.
+        "" | "Custom" => creds,
+        name => match ctx.profiles.iter().find(|(n, _)| n == name) {
+            Some((_, p)) => *p,
+            None => {
+                ctx.warnings.push(format!(
+                    "credential profile '{name}' is stored in RDCMan's local settings, not in the file; \
+                     FerryDeck will ask for the password"
+                ));
+                return Credential::Prompt { username: None };
+            }
+        },
+    };
+    credential_from(source, &mut ctx.secrets)
+}
+
+/// Read `<userName>`, `<domain>` and `<password>` of a logon credential or a
+/// credential profile.
+fn credential_from(node: Node, secrets: &mut Vec<ImportedSecret>) -> Credential {
+    let user = text_of(node, "userName").filter(|u| !u.is_empty());
+    let domain = text_of(node, "domain").filter(|d| !d.is_empty());
     let username = match (domain, user) {
         (Some(d), Some(u)) if !u.contains('\\') && !u.contains('@') => Some(format!("{d}\\{u}")),
         (_, u) => u,
     };
-    match text_of(creds, "password").filter(|p| !p.is_empty()) {
+    match text_of(node, "password").filter(|p| !p.is_empty()) {
         Some(protected) => {
             let entry = format!("rdcman-{}", Uuid::new_v4());
             secrets.push(ImportedSecret {
@@ -297,6 +325,46 @@ mod tests {
         let text = std::fs::read_to_string(dir.path().join("_folder.toml")).unwrap();
         assert!(text.contains("source = \"stored\""), "{text}");
         assert!(!text.contains("example-only"));
+    }
+
+    #[test]
+    fn group_credential_profiles_are_inherited_by_servers() {
+        const PROFILES: &str = include_str!("../../tests/fixtures/profiles.rdg");
+        use crate::vault::{Vault, tests::TEST_PARAMS};
+        let dir = tempfile::tempdir().unwrap();
+        let (v, _) = Vault::create("master", TEST_PARAMS).unwrap();
+        let mut report = import_str(PROFILES, Path::new("lab")).unwrap();
+        assert_eq!(report.secrets.len(), 1);
+        assert!(
+            report.warnings.iter().any(|w| w.contains("Only on my PC")),
+            "{:?}",
+            report.warnings
+        );
+        report.resolve_secrets(|s| {
+            Some(Credential::Stored {
+                username: s.username.clone(),
+                password: v.encrypt("example-only").unwrap(),
+            })
+        });
+        crate::workspace::write_tree(dir.path(), &report.folder).unwrap();
+
+        // The server inherits the group's profile two folders up.
+        let file = Path::new("lab/servers/inner/app01.example.com.toml");
+        let conn = crate::workspace::read_connection(dir.path(), file).unwrap();
+        let effective = crate::workspace::effective_credential(dir.path(), file, &conn).unwrap();
+        let Credential::Stored { username, .. } = effective else {
+            panic!("expected stored credential, got {effective:?}");
+        };
+        assert_eq!(username.as_deref(), Some("EXAMPLE\\labadmin"));
+
+        // A profile that only exists on the original PC becomes a prompt.
+        let file = Path::new("lab/local-profile/web01.example.com.toml");
+        let conn = crate::workspace::read_connection(dir.path(), file).unwrap();
+        let effective = crate::workspace::effective_credential(dir.path(), file, &conn).unwrap();
+        assert!(
+            matches!(effective, Credential::Prompt { .. }),
+            "{effective:?}"
+        );
     }
 
     #[test]

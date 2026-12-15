@@ -58,6 +58,8 @@ export interface PrepareInfo {
   needs_password: boolean;
   needs_username: boolean;
   source: string;
+  has_password: boolean;
+  current_user: boolean;
 }
 
 export type VaultStatus = "none" | "locked" | "unlocked";
@@ -82,4 +84,16 @@ export function allFolders(root: Folder): Folder[] {
 
 export function findEntry(root: Folder, file: string): Entry | undefined {
   return root.connections.find((e) => e.file === file) ?? root.folders.map((f) => findEntry(f, file)).find(Boolean);
+}
+
+/** The folder whose credentials a connection in `file` inherits, if any. */
+export function inheritedCredential(root: Folder, file: string): { folder: Folder; credential: Credential } | undefined {
+  let path = parentOf(file);
+  for (;;) {
+    const folder = findFolder(root, path);
+    const credential = folder?.settings.credential;
+    if (folder && credential && credential.source !== "inherit") return { folder, credential };
+    if (path === "") return undefined;
+    path = parentOf(path);
+  }
 }
