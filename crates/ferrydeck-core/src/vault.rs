@@ -198,6 +198,14 @@ impl Vault {
 #[serde(transparent)]
 pub struct EncryptedSecret(String);
 
+impl EncryptedSecret {
+    /// True for a placeholder without any ciphertext (e.g. a new, unsaved
+    /// credential coming from the UI).
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
 impl fmt::Debug for EncryptedSecret {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("EncryptedSecret(..)")

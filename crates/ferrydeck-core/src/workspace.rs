@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::model::{Connection, FolderSettings};
+use crate::model::{Connection, Credential, FolderSettings, resolve_credential};
 use crate::{Error, Result};
 
 /// File name for folder settings.
@@ -171,6 +171,173 @@ fn unique_file_name(dir: &Path, connection: &Connection) -> Result<String> {
     Ok(format!("{base}-{short}.{EXTENSION}"))
 }
 
+/// Check that `rel` is a plain relative path inside the workspace (no `..`,
+/// no absolute paths, no hidden or reserved components) and return it.
+///
+/// Every path that comes from the UI must go through this function.
+pub fn safe_rel(rel: &Path) -> Result<PathBuf> {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in rel.components() {
+        match c {
+            Component::Normal(part) => {
+                let s = part.to_string_lossy();
+                if s.starts_with('.') || (s.starts_with('_') && s != FOLDER_FILE) {
+                    return Err(Error::InvalidPath(rel.to_path_buf()));
+                }
+                out.push(part);
+            }
+            Component::CurDir => {}
+            _ => return Err(Error::InvalidPath(rel.to_path_buf())),
+        }
+    }
+    Ok(out)
+}
+
+fn safe_connection_file(rel: &Path) -> Result<PathBuf> {
+    let rel = safe_rel(rel)?;
+    let ok = rel.extension().is_some_and(|e| e == EXTENSION)
+        && rel.file_name().is_some_and(|n| n != FOLDER_FILE);
+    if ok {
+        Ok(rel)
+    } else {
+        Err(Error::InvalidPath(rel))
+    }
+}
+
+/// Read a single connection file.
+pub fn read_connection(root: &Path, file: &Path) -> Result<Connection> {
+    read_toml(&root.join(safe_connection_file(file)?))
+}
+
+/// Read a folder's settings (default settings if it has no `_folder.toml`).
+pub fn read_folder_settings(root: &Path, folder: &Path) -> Result<FolderSettings> {
+    let path = root.join(safe_rel(folder)?).join(FOLDER_FILE);
+    if path.exists() {
+        read_toml(&path)
+    } else {
+        Ok(FolderSettings::default())
+    }
+}
+
+/// Overwrite an existing connection file (or create it) at `file`.
+pub fn write_connection(root: &Path, file: &Path, connection: &Connection) -> Result<()> {
+    let rel = safe_connection_file(file)?;
+    let path = root.join(&rel);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
+    }
+    write_toml(&path, connection)
+}
+
+/// Delete a connection file.
+pub fn delete_connection(root: &Path, file: &Path) -> Result<()> {
+    let path = root.join(safe_connection_file(file)?);
+    fs::remove_file(&path).map_err(|e| Error::io(&path, e))
+}
+
+/// Move a connection into another folder. Returns the new relative path.
+pub fn move_connection(root: &Path, file: &Path, to_folder: &Path) -> Result<PathBuf> {
+    let from = safe_connection_file(file)?;
+    let to_folder = safe_rel(to_folder)?;
+    if from.parent() == Some(to_folder.as_path()) {
+        return Ok(from);
+    }
+    let connection: Connection = read_toml(&root.join(&from))?;
+    let new_rel = save_connection(root, &to_folder, &connection)?;
+    let old = root.join(&from);
+    fs::remove_file(&old).map_err(|e| Error::io(&old, e))?;
+    Ok(new_rel)
+}
+
+/// Check a folder name typed by a user.
+fn folder_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    let bad = name.is_empty()
+        || name.starts_with('.')
+        || name.starts_with('_')
+        || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']);
+    if bad {
+        Err(Error::InvalidPath(PathBuf::from(name)))
+    } else {
+        Ok(name.to_owned())
+    }
+}
+
+/// Create a subfolder. Returns its relative path.
+pub fn create_folder(root: &Path, parent: &Path, name: &str) -> Result<PathBuf> {
+    let rel = safe_rel(parent)?.join(folder_name(name)?);
+    let path = root.join(&rel);
+    if path.exists() {
+        return Err(Error::AlreadyExists(rel));
+    }
+    fs::create_dir_all(&path).map_err(|e| Error::io(&path, e))?;
+    Ok(rel)
+}
+
+/// Rename a folder. Returns its new relative path.
+pub fn rename_folder(root: &Path, folder: &Path, new_name: &str) -> Result<PathBuf> {
+    let rel = safe_rel(folder)?;
+    if rel.as_os_str().is_empty() {
+        return Err(Error::InvalidPath(rel));
+    }
+    let new_rel = rel.with_file_name(folder_name(new_name)?);
+    let to = root.join(&new_rel);
+    if to.exists() {
+        return Err(Error::AlreadyExists(new_rel));
+    }
+    let from = root.join(&rel);
+    fs::rename(&from, &to).map_err(|e| Error::io(&from, e))?;
+    Ok(new_rel)
+}
+
+/// Delete a folder and everything in it. The workspace root cannot be deleted.
+pub fn delete_folder(root: &Path, folder: &Path) -> Result<()> {
+    let rel = safe_rel(folder)?;
+    if rel.as_os_str().is_empty() {
+        return Err(Error::InvalidPath(rel));
+    }
+    let path = root.join(rel);
+    fs::remove_dir_all(&path).map_err(|e| Error::io(&path, e))
+}
+
+/// Write a folder's `_folder.toml` (removed again when the settings are empty).
+pub fn write_folder_settings(root: &Path, folder: &Path, settings: &FolderSettings) -> Result<()> {
+    let path = root.join(safe_rel(folder)?).join(FOLDER_FILE);
+    if settings.is_empty() {
+        if path.exists() {
+            fs::remove_file(&path).map_err(|e| Error::io(&path, e))?;
+        }
+        Ok(())
+    } else {
+        write_toml(&path, settings)
+    }
+}
+
+/// The credential that applies to the connection in `file`, after resolving
+/// inheritance from `_folder.toml` files up to the workspace root.
+pub fn effective_credential(
+    root: &Path,
+    file: &Path,
+    connection: &Connection,
+) -> Result<Credential> {
+    let rel = safe_connection_file(file)?;
+    let mut settings = Vec::new();
+    let mut dir = rel.parent().map(Path::to_path_buf).unwrap_or_default();
+    loop {
+        let path = root.join(&dir).join(FOLDER_FILE);
+        if path.exists() {
+            settings.push(read_toml::<FolderSettings>(&path)?);
+        } else {
+            settings.push(FolderSettings::default());
+        }
+        if !dir.pop() {
+            break;
+        }
+    }
+    Ok(resolve_credential(&connection.credential, settings.iter()).clone())
+}
+
 /// Turn a display name into a portable file name stem.
 pub fn slug(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
@@ -287,6 +454,99 @@ mod tests {
         assert_eq!(pa, Path::new("server.toml"));
         assert_ne!(pa, pb);
         assert_eq!(pa, pa2);
+    }
+
+    #[test]
+    fn safe_rel_rejects_escapes() {
+        assert!(safe_rel(Path::new("../x")).is_err());
+        assert!(safe_rel(Path::new("a/../../x")).is_err());
+        assert!(safe_rel(Path::new("/etc/passwd")).is_err());
+        assert!(safe_rel(Path::new(".git/config")).is_err());
+        assert!(safe_rel(Path::new("_vault.toml")).is_err());
+        assert_eq!(
+            safe_rel(Path::new("./a/b.toml")).unwrap(),
+            Path::new("a/b.toml")
+        );
+        assert!(
+            write_connection(
+                Path::new("/tmp"),
+                Path::new("x/_folder.toml"),
+                &Connection::new("x", Endpoint::Web(WebSettings { url: String::new() }))
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn edit_move_and_delete() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut c = Connection::new(
+            "Box",
+            Endpoint::Web(WebSettings {
+                url: "https://a.example.com".into(),
+            }),
+        );
+        let file = save_connection(root, Path::new(""), &c).unwrap();
+
+        c.notes = "changed".into();
+        write_connection(root, &file, &c).unwrap();
+        assert_eq!(
+            load(root).unwrap().connections[0].connection.notes,
+            "changed"
+        );
+
+        let team = create_folder(root, Path::new(""), "Team A").unwrap();
+        assert!(create_folder(root, Path::new(""), "Team A").is_err());
+        assert!(create_folder(root, Path::new(""), "../evil").is_err());
+        let moved = move_connection(root, &file, &team).unwrap();
+        assert_eq!(moved, Path::new("Team A").join("box.toml"));
+        let tree = load(root).unwrap();
+        assert!(tree.connections.is_empty());
+        assert_eq!(tree.folders[0].connections[0].connection, c);
+
+        let renamed = rename_folder(root, &team, "Team B").unwrap();
+        assert_eq!(load(root).unwrap().folders[0].name, "Team B");
+
+        delete_connection(root, &renamed.join("box.toml")).unwrap();
+        assert_eq!(load(root).unwrap().connection_count(), 0);
+        assert!(delete_folder(root, Path::new("")).is_err());
+        delete_folder(root, &renamed).unwrap();
+        assert!(load(root).unwrap().folders.is_empty());
+    }
+
+    #[test]
+    fn effective_credential_reads_parent_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let shared = Credential::Bitwarden {
+            item: "Admin".into(),
+        };
+        write_folder_settings(
+            root,
+            Path::new(""),
+            &FolderSettings {
+                credential: shared.clone(),
+            },
+        )
+        .unwrap();
+        let sub = create_folder(root, Path::new(""), "Sub").unwrap();
+        let c = Connection::new(
+            "X",
+            Endpoint::Web(WebSettings {
+                url: "https://x.example.com".into(),
+            }),
+        );
+        let file = save_connection(root, &sub, &c).unwrap();
+        assert_eq!(effective_credential(root, &file, &c).unwrap(), shared);
+
+        // Empty settings remove the file again.
+        write_folder_settings(root, Path::new(""), &FolderSettings::default()).unwrap();
+        assert!(!root.join(FOLDER_FILE).exists());
+        assert_eq!(
+            effective_credential(root, &file, &c).unwrap(),
+            Credential::Prompt { username: None }
+        );
     }
 
     #[test]

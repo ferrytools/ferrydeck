@@ -6,7 +6,7 @@ FerryDeck keeps all the machines and admin pages you work with in one tree: Wind
 
 FerryDeck is part of the **ferrytools** family.
 
-> **Status: early development (pre-0.1).** The workspace format, the RDCMan importer and the desktop shell work today. Embedded RDP and SSH sessions are the next milestone. See the [roadmap](#roadmap).
+> **Status: 0.1 preview.** Usable for daily work: RDP, SSH and web consoles, editing in the app, an encrypted password vault per workspace and RDCMan import. Not yet code-signed. See the [roadmap](#roadmap).
 
 ## Why another connection manager?
 
@@ -22,14 +22,20 @@ FerryDeck is part of the **ferrytools** family.
 
 Available now:
 
-- Workspaces as plain folders: one TOML file per connection, subfolders as groups.
-- Passwords stored in the workspace, encrypted with a workspace key that is unlocked by a master password (Argon2id + XChaCha20-Poly1305).
-- Alternatively credential references: ask on connect, current OS login, SSH agent, OS keychain, Bitwarden/Vaultwarden, KeePassXC.
-- Folder-level settings that are inherited by everything below (like RDCMan groups).
-- Import from Microsoft RDCMan (`.rdg`), including saved passwords: on Windows they are decrypted and re-encrypted into the workspace vault.
-- Desktop shell with tree, search and connection details.
+- **RDP** through the system's own client, with the stored password handed over securely:
+  Windows uses Remote Desktop Connection (`mstsc`) with a short-lived Windows credential;
+  macOS opens the connection in Microsoft's *Windows App* and puts the password on the clipboard for 30 seconds;
+  Linux uses FreeRDP (`xfreerdp3`), with the password passed on stdin, never on the command line.
+- **SSH** in tabs inside FerryDeck (xterm.js terminal on top of the system's OpenSSH). Stored passwords are typed in automatically; SSH keys and the SSH agent work as usual.
+- **Web consoles** in their own FerryDeck window or in the default browser; username and password can be copied with one click (the clipboard is cleared after 30 seconds).
+- **Edit everything in the app:** create, edit, duplicate, move and delete connections and folders; search across names, hosts and tags.
+- **Workspaces as plain folders:** one TOML file per connection, subfolders as groups. Share them via Git, a network drive or file sync.
+- **Passwords stored in the workspace,** encrypted with a workspace key that is unlocked by a master password (Argon2id + XChaCha20-Poly1305).
+- **Or credential references:** ask on connect, current OS login, SSH agent, your personal OS keychain; Bitwarden/Vaultwarden and KeePassXC references are stored and FerryDeck asks for the password until those integrations land.
+- **Folder-level credentials** inherited by everything below (like RDCMan groups).
+- **Import from Microsoft RDCMan** (`.rdg`), including saved passwords: on Windows they are decrypted and re-encrypted into the workspace vault.
 
-Planned for 0.1 and later: see [roadmap](#roadmap).
+Planned next: see [roadmap](#roadmap).
 
 ## How sharing works
 
@@ -81,7 +87,16 @@ npm run tauri dev       # start the desktop app with hot reload
 cargo test --workspace  # run the Rust tests
 ```
 
-Then click **Open workspace** and pick `examples/workspace`, or any empty folder.
+Then click **Open workspace folder** and pick `examples/workspace`, or any empty folder. You can also pass a folder on the command line: `ferrydeck path/to/workspace`.
+
+Runtime requirements: SSH needs the `ssh` command (built into Windows 10/11 and macOS; `openssh-client` on Linux). RDP on Linux needs FreeRDP (`freerdp3-x11`), on macOS Microsoft's *Windows App* from the App Store.
+
+## Using FerryDeck
+
+1. **Open a workspace.** Pick a folder; an empty one starts a new workspace. FerryDeck reopens the last workspace on start.
+2. **Set a master password** (left panel) if you want to store passwords in the workspace. Colleagues who open the same folder unlock it with the same master password.
+3. **Add connections** with *+ Connection* or import an RDCMan file with *Import RDCMan*. Set credentials on a folder to use them for everything inside.
+4. **Connect** with a double-click or the *Connect* button. SSH opens in a tab, RDP in the system's RDP client, web consoles in a FerryDeck window (*Open in browser* uses your default browser).
 
 ## Project layout
 
@@ -97,9 +112,9 @@ More in [docs/architecture.md](docs/architecture.md).
 
 ## Roadmap
 
-1. **0.1, first usable release:** embedded RDP (via [IronRDP](https://github.com/Devolutions/IronRDP)) and SSH (via [russh](https://github.com/Eugeny/russh) + xterm.js) in tabs, web consoles in tabs, create and edit connections in the UI, OS keychain support.
+1. **0.1, first usable release (done):** RDP via native clients, SSH and web consoles, editor, workspace vault, OS keychain, RDCMan import.
 2. **0.2, teams:** per-colleague keys for the workspace vault ([age](https://age-encryption.org/)), Bitwarden/Vaultwarden and KeePassXC integration, mRemoteNG import.
-3. **0.3, more protocols:** VNC, SFTP, Telnet and serial, jump hosts.
+3. **0.3, embedded sessions and more protocols:** RDP inside a FerryDeck tab (via [IronRDP](https://github.com/Devolutions/IronRDP)), web consoles in tabs, VNC, SFTP, Telnet and serial, jump hosts.
 4. **1.0, optional sync server:** self-hosted, end-to-end encrypted, users, groups and folder permissions, OIDC sign-in, audit log.
 
 ## Releasing

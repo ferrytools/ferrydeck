@@ -1,21 +1,21 @@
-import type { Credential, Entry } from "../types";
+import type { Credential, Entry, Folder } from "../types";
 
-function describeCredential(c?: Credential): string {
+export function describeCredential(c?: Credential): string {
   switch (c?.source ?? "inherit") {
     case "inherit":
       return "Inherited from folder";
     case "none":
       return "None";
     case "prompt":
-      return c && "username" in c && c.username ? `Ask on connect (${c.username})` : "Ask on connect";
+      return withUser("Ask on connect", c);
     case "stored":
-      return c && "username" in c && c.username ? `Stored in workspace (${c.username})` : "Stored in workspace";
+      return withUser("Stored in workspace (encrypted)", c);
     case "current-user":
-      return "Current Windows / OS login";
+      return "Current OS login";
     case "ssh-agent":
-      return "SSH agent";
+      return withUser("SSH agent / keys", c);
     case "keychain":
-      return `OS keychain${c && "username" in c && c.username ? ` (${c.username})` : ""}`;
+      return withUser("My OS keychain", c);
     case "bitwarden":
       return `Bitwarden: ${(c as { item: string }).item}`;
     case "keepassxc":
@@ -23,17 +23,38 @@ function describeCredential(c?: Credential): string {
   }
 }
 
-export function Details({ entry }: { entry: Entry }) {
+function withUser(text: string, c?: Credential): string {
+  return c && "username" in c && c.username ? `${text} (${c.username})` : text;
+}
+
+interface ConnectionProps {
+  entry: Entry;
+  onConnect: () => void;
+  onOpenInBrowser: () => void;
+  onEdit: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+  onCopy: (field: "username" | "password") => void;
+}
+
+export function ConnectionDetails({ entry, onConnect, onOpenInBrowser, onEdit, onDuplicate, onDelete, onCopy }: ConnectionProps) {
   const c = entry.connection;
-  const target =
-    c.protocol === "web" ? c.url : `${c.host}:${c.port ?? (c.protocol === "rdp" ? 3389 : 22)}`;
+  const target = c.protocol === "web" ? c.url : `${c.host}:${c.port ?? (c.protocol === "rdp" ? 3389 : 22)}`;
 
   return (
     <section className="details">
-      <h2>{c.name}</h2>
+      <h2>
+        <span className={`badge badge-${c.protocol}`}>{c.protocol}</span> {c.name}
+      </h2>
+      <div className="buttons">
+        <button className="primary" onClick={onConnect}>
+          {c.protocol === "web" ? "Open" : "Connect"}
+        </button>
+        {c.protocol === "web" && <button onClick={onOpenInBrowser}>Open in browser</button>}
+        <button onClick={() => onCopy("username")}>Copy username</button>
+        <button onClick={() => onCopy("password")}>Copy password</button>
+      </div>
       <dl>
-        <dt>Protocol</dt>
-        <dd>{c.protocol.toUpperCase()}</dd>
         <dt>Target</dt>
         <dd>{target}</dd>
         <dt>Credentials</dt>
@@ -50,9 +71,51 @@ export function Details({ entry }: { entry: Entry }) {
         </dd>
       </dl>
       {c.notes && <p className="notes">{c.notes}</p>}
-      <button disabled title="Embedded sessions are the next milestone">
-        Connect (coming in 0.1)
-      </button>
+      <div className="buttons secondary">
+        <button onClick={onEdit}>Edit</button>
+        <button onClick={onDuplicate}>Duplicate</button>
+        <button className="danger" onClick={onDelete}>
+          Delete
+        </button>
+      </div>
+    </section>
+  );
+}
+
+interface FolderProps {
+  folder: Folder;
+  onNewConnection: () => void;
+  onNewFolder: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}
+
+export function FolderDetails({ folder, onNewConnection, onNewFolder, onEdit, onDelete }: FolderProps) {
+  const isRoot = folder.path === "";
+  const count = (f: Folder): number => f.connections.length + f.folders.reduce((n, c) => n + count(c), 0);
+  return (
+    <section className="details">
+      <h2>{isRoot ? `Workspace "${folder.name}"` : folder.name}</h2>
+      <div className="buttons">
+        <button className="primary" onClick={onNewConnection}>
+          New connection here
+        </button>
+        <button onClick={onNewFolder}>New subfolder</button>
+      </div>
+      <dl>
+        <dt>Connections</dt>
+        <dd>{count(folder)}</dd>
+        <dt>Default credentials</dt>
+        <dd>{describeCredential(folder.settings.credential)}</dd>
+      </dl>
+      <div className="buttons secondary">
+        <button onClick={onEdit}>{isRoot ? "Workspace settings" : "Edit folder"}</button>
+        {!isRoot && (
+          <button className="danger" onClick={onDelete}>
+            Delete folder
+          </button>
+        )}
+      </div>
     </section>
   );
 }

@@ -32,6 +32,52 @@ pub struct Connection {
 }
 
 impl Connection {
+    /// Check the connection before saving or connecting. Rejects values that
+    /// could be misread by the native clients (whitespace or control
+    /// characters in host names, hosts starting with `-`, non-http URLs).
+    pub fn validate(&self) -> Result<(), String> {
+        if self.name.trim().is_empty() {
+            return Err("name must not be empty".into());
+        }
+        match &self.endpoint {
+            Endpoint::Rdp(RdpSettings { host, .. }) | Endpoint::Ssh(SshSettings { host, .. }) => {
+                if host.is_empty() {
+                    return Err("host must not be empty".into());
+                }
+                if host.starts_with('-')
+                    || host.chars().any(|c| c.is_whitespace() || c.is_control())
+                {
+                    return Err(format!("invalid host name: {host:?}"));
+                }
+            }
+            Endpoint::Web(WebSettings { url }) => {
+                let lower = url.to_ascii_lowercase();
+                if !(lower.starts_with("https://") || lower.starts_with("http://"))
+                    || url.chars().any(char::is_control)
+                {
+                    return Err("URL must start with https:// or http://".into());
+                }
+            }
+        }
+        let user_ok = |u: &Option<String>| {
+            u.as_deref()
+                .is_none_or(|u| !u.chars().any(char::is_control))
+        };
+        let ok = match &self.credential {
+            Credential::Prompt { username } | Credential::SshAgent { username } => {
+                user_ok(username)
+            }
+            Credential::Stored { username, .. } | Credential::Keychain { username, .. } => {
+                user_ok(username)
+            }
+            _ => true,
+        };
+        if !ok {
+            return Err("invalid username".into());
+        }
+        Ok(())
+    }
+
     pub fn new(name: impl Into<String>, endpoint: Endpoint) -> Self {
         Self {
             id: Uuid::new_v4(),
@@ -226,6 +272,28 @@ mod tests {
         .unwrap();
         assert_eq!(c.credential, Credential::Inherit);
         assert!(matches!(c.endpoint, Endpoint::Web(_)));
+    }
+
+    #[test]
+    fn validate_rejects_dangerous_values() {
+        let ssh = |h: &str| {
+            Connection::new(
+                "x",
+                Endpoint::Ssh(SshSettings {
+                    host: h.into(),
+                    port: None,
+                }),
+            )
+        };
+        assert!(ssh("host.example.com").validate().is_ok());
+        assert!(ssh("-oProxyCommand=x").validate().is_err());
+        assert!(ssh("a b").validate().is_err());
+        assert!(ssh("a\r\nusername:s:x").validate().is_err());
+        assert!(ssh("").validate().is_err());
+        let web = |u: &str| Connection::new("x", Endpoint::Web(WebSettings { url: u.into() }));
+        assert!(web("https://x.example.com").validate().is_ok());
+        assert!(web("javascript:alert(1)").validate().is_err());
+        assert!(web("file:///etc/passwd").validate().is_err());
     }
 
     #[test]
