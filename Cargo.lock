@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "ferrydeck"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.23.1",
  "ferrydeck-core",
@@ -1579,7 +1579,7 @@ dependencies = [
 
 [[package]]
 name = "ferrydeck-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "argon2",
  "base64 0.23.1",
